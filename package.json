@@ -1,0 +1,40 @@
+{
+  "name": "com.mud.modules.grids",
+  "version": "0.1.0",
+  "displayName": "MUD.Modules.Grids",
+  "description": "Runtime grid rendering, coordinate conversion, and highlight module for orthogonal XY grids.",
+  "unity": "2022.3",
+  "license": "MIT",
+  "category": "Framework",
+  "type": "library",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MUDV587/com.mud.modules.grids.git"
+  },
+  "documentationUrl": "https://mudv587.github.io/com.mud.modules.grids/",
+  "changelogUrl": "https://github.com/MUDV587/com.mud.modules.grids/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/MUDV587/com.mud.modules.grids/blob/main/LICENSE",
+  "dependencies": {
+    "com.unity.render-pipelines.universal": "14.0.0"
+  },
+  "keywords": [
+    "grid",
+    "rendering",
+    "highlight",
+    "coordinate",
+    "runtime",
+    "urp"
+  ],
+  "author": {
+    "name": "MUD",
+    "email": "1071458987@qq.com",
+    "url": "https://github.com/MUDV587"
+  },
+  "samples": [
+    {
+      "displayName": "Grid Demos",
+      "description": "Quick start and playable scenes demonstrating grid rendering, bounds/coordinates, highlights, LOD fade, styles, dashed/animated outlines, and layer APIs with a simple 2D camera controller.",
+      "path": "Samples~/GridDemo"
+    }
+  ]
+}

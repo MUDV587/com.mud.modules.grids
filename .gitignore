@@ -1,0 +1,13 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.sln
+*.csproj
+*.user
+
+# Unity generated (package)
+*.unitypackage

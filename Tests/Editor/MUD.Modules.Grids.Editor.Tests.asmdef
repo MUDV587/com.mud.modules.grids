@@ -1,0 +1,22 @@
+{
+  "name": "MUD.Modules.Grids.Editor.Tests",
+  "rootNamespace": "MUD.Modules.Grids.Tests",
+  "references": [
+    "MUD.Modules.Grids"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
