@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -23,6 +24,11 @@ namespace MUD.Modules.Grids
             public Mesh QuadMesh;
             public Material Material;
             public MaterialPropertyBlock Props;
+
+            public Mesh OutlineMesh;
+            public Material OutlineMaterial;
+            public MaterialPropertyBlock OutlineProps;
+            public bool OutlineDirty = true;
         }
 
         private struct MaskWindow
@@ -39,6 +45,8 @@ namespace MUD.Modules.Grids
         [Header("References")]
         [SerializeField] private GridRenderer grid;
         [SerializeField] private Shader highlightShader;
+        [SerializeField] private Shader highlightArcLengthShader;
+        [SerializeField] private Shader highlightSdfShader;
 
         [Header("Rendering")]
         [Tooltip("Unity GameObject layer (0-31) used by Graphics.DrawMesh. Not Sorting Layer.")]
@@ -58,6 +66,8 @@ namespace MUD.Modules.Grids
         private static readonly int FillColorId = Shader.PropertyToID("_FillColor");
         private static readonly int OutlineColorId = Shader.PropertyToID("_OutlineColor");
         private static readonly int OutlineWidthPixelsId = Shader.PropertyToID("_OutlineWidthPixels");
+        private static readonly int OutlineCornerStyleId = Shader.PropertyToID("_OutlineCornerStyle");
+        private static readonly int OutlineCornerRadiusId = Shader.PropertyToID("_OutlineCornerRadius");
         private static readonly int FillEnabledId = Shader.PropertyToID("_FillEnabled");
         private static readonly int OutlineEnabledId = Shader.PropertyToID("_OutlineEnabled");
         private static readonly int OutlineDashEnabledId = Shader.PropertyToID("_OutlineDashEnabled");
@@ -88,19 +98,34 @@ namespace MUD.Modules.Grids
         {
             if (grid == null)
                 grid = GetComponent<GridRenderer>();
-
+            if (grid == null)
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': Required GridRenderer reference is missing.");
             if (highlightShader == null)
-                highlightShader = Shader.Find("MUD.Modules.Grids/GridHighlightMask");
-
-            if (highlightShader == null)
-            {
-                Debug.LogError("GridHighlightRenderer: Highlight mask shader not found.", this);
-            }
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': Required shader 'MUD.Modules.Grids/GridHighlightMask' not found.");
+            if (highlightSdfShader == null)
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': Required shader 'MUD.Modules.Grids/GridHighlightSdf' not found.");
+            if (highlightArcLengthShader == null)
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': Required shader 'MUD.Modules.Grids/GridHighlightArcLength' not found.");
         }
 
         private void LateUpdate()
         {
-            if (!highlightsVisible || grid == null || grid.Settings == null || highlightShader == null)
+            if (highlightShader == null || highlightSdfShader == null || highlightArcLengthShader == null)
+            {
+                enabled = false;
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': Required highlight shader(s) not found.");
+            }
+            if (grid == null)
+            {
+                enabled = false;
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': Required GridRenderer reference is missing.");
+            }
+            if (grid.Settings == null)
+            {
+                enabled = false;
+                throw new InvalidOperationException($"GridHighlightRenderer on '{name}': GridRenderer.Settings is null.");
+            }
+            if (!highlightsVisible)
                 return;
 
             MaskWindow window = default;
@@ -126,25 +151,57 @@ namespace MUD.Modules.Grids
                 EnsureLayerRuntime(data);
                 if (data.MaskDirty || NeedsMaskWindowUpdate(data, window))
                     RebuildMask(data, window);
+
+                GridHighlightStyle style = data.Layer.Style;
                 if (data.StyleDirty)
                     ApplyStyle(data);
 
-                if (data.QuadMesh == null || data.Material == null || data.MaskTexture == null)
-                    continue;
+                bool arcMode = style.outlineRenderMode == GridHighlightOutlineRenderMode.GeometryArcLength;
+                // Fill/mask pass
+                if (data.QuadMesh != null && data.Material != null && data.MaskTexture != null)
+                {
+                    bool drawMask = style.fillEnabled || (style.outlineEnabled && !arcMode);
+                    if (drawMask)
+                    {
+                        Graphics.DrawMesh(
+                            data.QuadMesh,
+                            Matrix4x4.identity,
+                            data.Material,
+                            Mathf.Clamp(renderLayer, 0, 31),
+                            grid.TargetCamera,
+                            0,
+                            data.Props,
+                            ShadowCastingMode.Off,
+                            false,
+                            null,
+                            LightProbeUsage.Off
+                        );
+                    }
+                }
 
-                Graphics.DrawMesh(
-                    data.QuadMesh,
-                    Matrix4x4.identity,
-                    data.Material,
-                    Mathf.Clamp(renderLayer, 0, 31),
-                    grid.TargetCamera,
-                    0,
-                    data.Props,
-                    ShadowCastingMode.Off,
-                    false,
-                    null,
-                    LightProbeUsage.Off
-                );
+                // Arc-length outline pass
+                if (arcMode && style.outlineEnabled)
+                {
+                    if (data.OutlineDirty || data.OutlineMesh == null || arcMode)
+                        RebuildOutlineMesh(data);
+
+                    if (data.OutlineMesh != null && data.OutlineMaterial != null)
+                    {
+                        Graphics.DrawMesh(
+                            data.OutlineMesh,
+                            Matrix4x4.identity,
+                            data.OutlineMaterial,
+                            Mathf.Clamp(renderLayer, 0, 31),
+                            grid.TargetCamera,
+                            0,
+                            data.OutlineProps,
+                            ShadowCastingMode.Off,
+                            false,
+                            null,
+                            LightProbeUsage.Off
+                        );
+                    }
+                }
             }
         }
 
@@ -250,7 +307,10 @@ namespace MUD.Modules.Grids
             if (grid != null && !grid.Coordinates.IsInsideBounds(cell))
                 return;
             if (data.Layer.AddCell(cell))
+            {
                 data.MaskDirty = true;
+                data.OutlineDirty = true;
+            }
         }
 
         public void AddCells(string layerId, IEnumerable<Vector2Int> cells)
@@ -265,7 +325,10 @@ namespace MUD.Modules.Grids
                 changed |= data.Layer.AddCell(cell);
             }
             if (changed)
+            {
                 data.MaskDirty = true;
+                data.OutlineDirty = true;
+            }
         }
 
         public void RemoveCell(string layerId, Vector2Int cell)
@@ -273,7 +336,10 @@ namespace MUD.Modules.Grids
             if (!TryGetLayer(layerId, out LayerRenderData data))
                 return;
             if (data.Layer.RemoveCell(cell))
+            {
                 data.MaskDirty = true;
+                data.OutlineDirty = true;
+            }
         }
 
         public void SetCells(string layerId, IEnumerable<Vector2Int> cells)
@@ -292,6 +358,7 @@ namespace MUD.Modules.Grids
                 }
             }
             data.MaskDirty = true;
+            data.OutlineDirty = true;
         }
 
         public void ClearLayer(string layerId)
@@ -300,6 +367,7 @@ namespace MUD.Modules.Grids
                 return;
             data.Layer.Clear();
             data.MaskDirty = true;
+            data.OutlineDirty = true;
             ReleaseLayerRuntime(data);
         }
 
@@ -311,7 +379,10 @@ namespace MUD.Modules.Grids
             if (!visible)
                 ReleaseLayerRuntime(data);
             else
+            {
                 data.MaskDirty = true;
+                data.OutlineDirty = true;
+            }
         }
 
         public void SetLayerStyle(string layerId, GridHighlightStyle style)
@@ -320,6 +391,7 @@ namespace MUD.Modules.Grids
                 return;
             data.Layer.SetStyle(style);
             data.StyleDirty = true;
+            data.OutlineDirty = true;
         }
 
         public void SetSingleCell(string layerId, Vector2Int cell)
@@ -371,16 +443,6 @@ namespace MUD.Modules.Grids
 
         private void EnsureLayerRuntime(LayerRenderData data)
         {
-            if (data.Material == null && highlightShader != null)
-            {
-                data.Material = new Material(highlightShader)
-                {
-                    name = "Grid Highlight Mask Material",
-                    renderQueue = (int)RenderQueue.Transparent
-                };
-                data.StyleDirty = true;
-            }
-
             if (data.QuadMesh == null)
             {
                 data.QuadMesh = new Mesh { name = "Grid Highlight Mask Quad" };
@@ -401,10 +463,21 @@ namespace MUD.Modules.Grids
                 data.QuadMesh.SmartDestroy();
                 data.QuadMesh = null;
             }
+            if (data.OutlineMesh != null)
+            {
+                data.OutlineMesh.SmartDestroy();
+                data.OutlineMesh = null;
+            }
+            if (data.OutlineMaterial != null)
+            {
+                data.OutlineMaterial.SmartDestroy();
+                data.OutlineMaterial = null;
+            }
             data.Mask = null;
             data.MaskBackBuffer = null;
             data.MaskWidth = 0;
             data.MaskHeight = 0;
+            data.OutlineDirty = true;
         }
 
         private void RebuildMask(LayerRenderData data, MaskWindow window)
@@ -705,7 +778,7 @@ namespace MUD.Modules.Grids
 
         private void ApplyStyle(LayerRenderData data)
         {
-            if (data.Material == null || data.Layer == null)
+            if (data.Layer == null)
                 return;
 
             GridHighlightStyle style = data.Layer.Style;
@@ -716,29 +789,426 @@ namespace MUD.Modules.Grids
             Vector2 boundsMax = s.WorldMax;
             bool useBounds = s.boundsMode != GridBoundsMode.Infinite;
 
-            data.Props.Clear();
-            data.Props.SetTexture(MaskTexId, data.MaskTexture);
-            data.Props.SetColor(FillColorId, style.GetFillColor());
-            data.Props.SetColor(OutlineColorId, style.GetOutlineColor());
-            data.Props.SetFloat(OutlineWidthPixelsId, Mathf.Max(0f, style.outlineWidth));
-            data.Props.SetFloat(FillEnabledId, style.fillEnabled ? 1f : 0f);
-            data.Props.SetFloat(OutlineEnabledId, style.outlineEnabled ? 1f : 0f);
-            data.Props.SetFloat(OutlineDashEnabledId, style.outlineDashEnabled ? 1f : 0f);
-            data.Props.SetFloat(OutlineDashLengthId, Mathf.Max(0.1f, style.outlineDashLength));
-            data.Props.SetFloat(OutlineDashGapId, Mathf.Max(0.1f, style.outlineDashGap));
-            data.Props.SetFloat(OutlineDashOffsetId, style.outlineDashOffset);
-            data.Props.SetFloat(OutlineDashAnimateId, style.outlineDashAnimate ? 1f : 0f);
-            data.Props.SetFloat(OutlineDashSpeedId, style.outlineDashSpeed);
-            data.Props.SetFloat(OutlineDashClockwiseId, style.outlineDashClockwise ? 1f : 0f);
-            data.Props.SetVector(GridOriginId, s.origin);
-            data.Props.SetVector(CellSizeId, s.CellSize);
-            data.Props.SetVector(MaskOriginCellId, new Vector4(data.MaskOriginCell.x, data.MaskOriginCell.y, 0, 0));
-            data.Props.SetVector(MaskSizeId, new Vector4(data.MaskWidth, data.MaskHeight, data.MaskWidth > 0 ? 1f / data.MaskWidth : 1f, data.MaskHeight > 0 ? 1f / data.MaskHeight : 1f));
-            data.Props.SetVector(BoundsMinId, boundsMin);
-            data.Props.SetVector(BoundsMaxId, boundsMax);
-            data.Props.SetFloat(UseBoundsId, useBounds ? 1f : 0f);
+            bool arcMode = style.outlineRenderMode == GridHighlightOutlineRenderMode.GeometryArcLength;
+            Shader maskShader = style.outlineRenderMode == GridHighlightOutlineRenderMode.Sdf && highlightSdfShader != null
+                ? highlightSdfShader
+                : highlightShader;
+
+            if (data.Material == null || data.Material.shader != maskShader)
+            {
+                if (data.Material != null) data.Material.SmartDestroy();
+                data.Material = maskShader != null ? new Material(maskShader)
+                {
+                    name = "Grid Highlight Material",
+                    renderQueue = (int)RenderQueue.Transparent
+                } : null;
+            }
+
+            bool maskOutlineEnabled = style.outlineEnabled && !arcMode;
+            if (data.Material != null)
+            {
+                data.Props.Clear();
+                data.Props.SetTexture(MaskTexId, data.MaskTexture);
+                data.Props.SetColor(FillColorId, style.GetFillColor());
+                data.Props.SetColor(OutlineColorId, style.GetOutlineColor());
+                data.Props.SetFloat(OutlineWidthPixelsId, Mathf.Max(0f, style.outlineWidth));
+                data.Props.SetFloat(OutlineCornerStyleId, (float)style.outlineCornerStyle);
+                data.Props.SetFloat(OutlineCornerRadiusId, Mathf.Max(0f, style.outlineCornerRadius));
+                data.Props.SetFloat(FillEnabledId, style.fillEnabled ? 1f : 0f);
+                data.Props.SetFloat(OutlineEnabledId, maskOutlineEnabled ? 1f : 0f);
+                data.Props.SetFloat(OutlineDashEnabledId, style.outlineDashEnabled ? 1f : 0f);
+                data.Props.SetFloat(OutlineDashLengthId, Mathf.Max(0.1f, style.outlineDashLength));
+                data.Props.SetFloat(OutlineDashGapId, Mathf.Max(0.1f, style.outlineDashGap));
+                data.Props.SetFloat(OutlineDashOffsetId, style.outlineDashOffset);
+                data.Props.SetFloat(OutlineDashAnimateId, style.outlineDashAnimate ? 1f : 0f);
+                data.Props.SetFloat(OutlineDashSpeedId, style.outlineDashSpeed);
+                data.Props.SetFloat(OutlineDashClockwiseId, style.outlineDashClockwise ? 1f : 0f);
+                data.Props.SetVector(GridOriginId, s.origin);
+                data.Props.SetVector(CellSizeId, s.CellSize);
+                data.Props.SetVector(MaskOriginCellId, new Vector4(data.MaskOriginCell.x, data.MaskOriginCell.y, 0, 0));
+                data.Props.SetVector(MaskSizeId, new Vector4(data.MaskWidth, data.MaskHeight, data.MaskWidth > 0 ? 1f / data.MaskWidth : 1f, data.MaskHeight > 0 ? 1f / data.MaskHeight : 1f));
+                data.Props.SetVector(BoundsMinId, boundsMin);
+                data.Props.SetVector(BoundsMaxId, boundsMax);
+                data.Props.SetFloat(UseBoundsId, useBounds ? 1f : 0f);
+            }
+
+            if (arcMode && style.outlineEnabled && highlightArcLengthShader != null)
+            {
+                if (data.OutlineMaterial == null || data.OutlineMaterial.shader != highlightArcLengthShader)
+                {
+                    if (data.OutlineMaterial != null) data.OutlineMaterial.SmartDestroy();
+                    data.OutlineMaterial = new Material(highlightArcLengthShader)
+                    {
+                        name = "Grid Highlight Arc Outline Material",
+                        renderQueue = (int)RenderQueue.Transparent
+                    };
+                }
+                if (data.OutlineProps == null) data.OutlineProps = new MaterialPropertyBlock();
+                data.OutlineProps.Clear();
+                data.OutlineProps.SetColor(OutlineColorId, style.GetOutlineColor());
+                data.OutlineProps.SetFloat(OutlineWidthPixelsId, Mathf.Max(0f, style.outlineWidth));
+                // Dash is tessellated on CPU for Arc mode.
+                data.OutlineProps.SetFloat(OutlineDashEnabledId, 0f);
+                data.OutlineProps.SetFloat(OutlineDashLengthId, 1f);
+                data.OutlineProps.SetFloat(OutlineDashGapId, 1f);
+                data.OutlineProps.SetFloat(OutlineDashOffsetId, 0f);
+                data.OutlineProps.SetFloat(OutlineDashAnimateId, 0f);
+                data.OutlineProps.SetFloat(OutlineDashSpeedId, 0f);
+                data.OutlineProps.SetFloat(OutlineDashClockwiseId, 1f);
+            }
 
             data.StyleDirty = false;
+        }
+
+        private void RebuildOutlineMesh(LayerRenderData data)
+        {
+            data.OutlineDirty = false;
+            if (data.Layer == null || data.Layer.CellCount == 0)
+            {
+                if (data.OutlineMesh != null) data.OutlineMesh.Clear();
+                return;
+            }
+
+            var contours = new List<GridHighlightContourBuilder.Contour>();
+            Vector2 origin = grid.Settings.origin;
+            Vector2 cellSize = grid.Settings.CellSize;
+            Camera cam = grid.TargetCamera;
+            float pixelsPerWorld = 1f;
+            if (cam != null)
+            {
+                if (cam.orthographic)
+                    pixelsPerWorld = cam.pixelHeight / (cam.orthographicSize * 2f);
+                else
+                    pixelsPerWorld = cam.pixelHeight / (2f * Mathf.Max(0.01f, Mathf.Abs(cam.transform.position.z - planeZ)) * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            }
+            if (pixelsPerWorld <= 0.0001f) pixelsPerWorld = 1f;
+            float halfWidthWorld = Mathf.Max(0f, data.Layer.Style.outlineWidth) * 0.5f / pixelsPerWorld;
+            GridHighlightContourBuilder.Build(data.Layer.Cells, origin, cellSize, contours);
+            if (contours.Count == 0)
+            {
+                if (data.OutlineMesh != null) data.OutlineMesh.Clear();
+                return;
+            }
+
+            var style = data.Layer.Style;
+            var vertsList = new List<Vector3>(256);
+            var normalsList = new List<Vector3>(256);
+            var uvsList = new List<Vector2>(256);
+            var trisList = new List<int>(384);
+
+            if (!style.outlineDashEnabled)
+            {
+                BuildSolidOutlineMesh(contours, halfWidthWorld, vertsList, normalsList, uvsList, trisList);
+            }
+            else
+            {
+                float dashLenPx = Mathf.Max(0.1f, style.outlineDashLength);
+                float gapLenPx = Mathf.Max(0.1f, style.outlineDashGap);
+                float dashLenWorld = dashLenPx / pixelsPerWorld;
+                float gapLenWorld = gapLenPx / pixelsPerWorld;
+                float periodWorld = dashLenWorld + gapLenWorld;
+                float offsetWorld = style.outlineDashOffset / pixelsPerWorld;
+                if (style.outlineDashAnimate)
+                {
+                    float dirSign = style.outlineDashClockwise ? -1f : 1f;
+                    offsetWorld += Time.time * style.outlineDashSpeed * dirSign / pixelsPerWorld;
+                }
+                BuildDashedOutlineMesh(contours, halfWidthWorld, dashLenWorld, gapLenWorld, periodWorld, offsetWorld, vertsList, normalsList, uvsList, trisList);
+            }
+
+            if (vertsList.Count == 0)
+            {
+                if (data.OutlineMesh != null) data.OutlineMesh.Clear();
+                return;
+            }
+
+            if (data.OutlineMesh == null)
+            {
+                data.OutlineMesh = new Mesh { name = "Grid Highlight Arc Outline" };
+                data.OutlineMesh.MarkDynamic();
+            }
+            data.OutlineMesh.Clear();
+            data.OutlineMesh.SetVertices(vertsList);
+            data.OutlineMesh.SetNormals(normalsList);
+            data.OutlineMesh.SetUVs(0, uvsList);
+            data.OutlineMesh.SetTriangles(trisList, 0);
+            data.OutlineMesh.RecalculateBounds();
+        }
+
+        private struct ContourSample
+        {
+            public Vector2 Position;
+            public Vector2 Direction;
+            public Vector2 Normal;
+        }
+
+        private static int GetContourEdgeIndex(GridHighlightContourBuilder.Contour contour, float arc)
+        {
+            int n = contour.Points.Count;
+            for (int i = 0; i < n; i++)
+            {
+                float a0 = contour.Points[i].ArcLength;
+                float a1 = (i == n - 1) ? contour.TotalLength : contour.Points[i + 1].ArcLength;
+                if (arc < a1 || i == n - 1)
+                    return i;
+            }
+            return n - 1;
+        }
+
+        private static void SampleContour(GridHighlightContourBuilder.Contour contour, float arc, out Vector2 pos, out Vector2 dir)
+        {
+            int n = contour.Points.Count;
+            arc = Mathf.Clamp(arc, 0f, contour.TotalLength);
+            int i = GetContourEdgeIndex(contour, arc);
+            int j = (i + 1) % n;
+            Vector2 p0 = contour.Points[i].Position;
+            Vector2 p1 = contour.Points[j].Position;
+            float a0 = contour.Points[i].ArcLength;
+            float a1 = (i == n - 1) ? contour.TotalLength : contour.Points[j].ArcLength;
+            float len = Mathf.Max(a1 - a0, 0.0001f);
+            float t = Mathf.Clamp01((arc - a0) / len);
+            pos = Vector2.Lerp(p0, p1, t);
+            dir = (p1 - p0);
+            if (dir.sqrMagnitude > 0.000001f) dir.Normalize();
+            else dir = Vector2.right;
+        }
+
+        private static Vector2 ComputeMiter(Vector2 d0, Vector2 d1)
+        {
+            Vector2 n0 = new Vector2(-d0.y, d0.x);
+            Vector2 n1 = new Vector2(-d1.y, d1.x);
+            Vector2 miter = n0 + n1;
+            float denom = 1f + Vector2.Dot(n0, n1);
+            if (Mathf.Abs(denom) < 0.001f)
+                miter = n0;
+            else
+                miter /= denom;
+            float miterLenSq = miter.sqrMagnitude;
+            if (miterLenSq > 4f) miter = miter.normalized * 2f;
+            return miter;
+        }
+
+        private static Vector2 ContourDirAtVertex(GridHighlightContourBuilder.Contour contour, int vertexIndex, bool outgoing)
+        {
+            int n = contour.Points.Count;
+            int i = vertexIndex % n;
+            int prev = (i - 1 + n) % n;
+            int next = (i + 1) % n;
+            Vector2 p = contour.Points[i].Position;
+            if (outgoing)
+            {
+                Vector2 pNext = contour.Points[next].Position;
+                Vector2 d = pNext - p;
+                if (d.sqrMagnitude > 0.000001f) d.Normalize();
+                return d;
+            }
+            else
+            {
+                Vector2 pPrev = contour.Points[prev].Position;
+                Vector2 d = p - pPrev;
+                if (d.sqrMagnitude > 0.000001f) d.Normalize();
+                return d;
+            }
+        }
+
+        private static Vector2 ContourMiterAtVertex(GridHighlightContourBuilder.Contour contour, int vertexIndex)
+        {
+            Vector2 d0 = ContourDirAtVertex(contour, vertexIndex, false);
+            Vector2 d1 = ContourDirAtVertex(contour, vertexIndex, true);
+            return ComputeMiter(d0, d1);
+        }
+
+        private void AddStripVertex(List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, Vector2 pos, Vector2 miter)
+        {
+            Vector3 p = new Vector3(pos.x, pos.y, planeZ);
+            Vector3 n = new Vector3(miter.x, miter.y, 0f);
+            verts.Add(p); normals.Add(n); uvs.Add(new Vector2(0f, 1f));
+            verts.Add(p); normals.Add(n); uvs.Add(new Vector2(0f, -1f));
+        }
+
+        private static void AddStripQuad(List<int> tris, int baseVi)
+        {
+            int i0 = baseVi;
+            int i1 = baseVi + 1;
+            int i2 = baseVi + 2;
+            int i3 = baseVi + 3;
+            tris.Add(i0); tris.Add(i2); tris.Add(i1);
+            tris.Add(i1); tris.Add(i2); tris.Add(i3);
+        }
+
+        private void EmitContourStrip(GridHighlightContourBuilder.Contour contour, float s0, float s1, float halfWidthWorld,
+            List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, List<int> tris)
+        {
+            if (s1 <= s0) return;
+            int n = contour.Points.Count;
+            float L = contour.TotalLength;
+            s0 = Mathf.Clamp(s0, 0f, L);
+            s1 = Mathf.Clamp(s1, 0f, L);
+            if (s1 - s0 < 0.0001f) return;
+
+            // Collect points along [s0,s1]: start, any contour vertices strictly inside, end
+            var points = new List<(Vector2 pos, Vector2 miter)>(8);
+
+            SampleContour(contour, s0, out Vector2 p0, out Vector2 d0s);
+            // miter at s0: if it's exactly at a vertex, use vertex miter; else use edge normal
+            points.Add((p0, MiterAtArc(contour, s0, d0s)));
+
+            for (int i = 0; i < n; i++)
+            {
+                float a = contour.Points[i].ArcLength;
+                if (a > s0 + 0.0001f && a < s1 - 0.0001f)
+                {
+                    points.Add((contour.Points[i].Position, ContourMiterAtVertex(contour, i)));
+                }
+            }
+
+            SampleContour(contour, s1, out Vector2 p1, out Vector2 d1s);
+            points.Add((p1, MiterAtArc(contour, s1, d1s)));
+
+            if (points.Count < 2) return;
+            int baseVi = verts.Count;
+            for (int i = 0; i < points.Count; i++)
+            {
+                AddStripVertex(verts, normals, uvs, points[i].pos, points[i].miter);
+            }
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                AddStripQuad(tris, baseVi + i * 2);
+            }
+        }
+
+        private static Vector2 MiterAtArc(GridHighlightContourBuilder.Contour contour, float arc, Vector2 dirAtArc)
+        {
+            int n = contour.Points.Count;
+            float L = contour.TotalLength;
+            // If very close to a vertex, use vertex miter
+            for (int i = 0; i < n; i++)
+            {
+                float a = contour.Points[i].ArcLength;
+                if (Mathf.Abs(arc - a) < 0.0001f || (i == 0 && Mathf.Abs(arc - L) < 0.0001f))
+                    return ContourMiterAtVertex(contour, i);
+            }
+            Vector2 nrm = new Vector2(-dirAtArc.y, dirAtArc.x);
+            return nrm;
+        }
+
+        private void BuildSolidOutlineMesh(List<GridHighlightContourBuilder.Contour> contours, float halfWidthWorld,
+            List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, List<int> tris)
+        {
+            for (int c = 0; c < contours.Count; c++)
+            {
+                BuildSolidOutlineMeshSingle(contours[c], verts, normals, uvs, tris);
+            }
+        }
+
+        private void BuildSolidOutlineMeshSingle(GridHighlightContourBuilder.Contour contour,
+            List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, List<int> tris)
+        {
+            int n = contour.Points.Count;
+            if (n < 3) return;
+            int baseVi = verts.Count;
+            for (int i = 0; i <= n; i++)
+            {
+                int idx = i % n;
+                Vector2 p = contour.Points[idx].Position;
+                Vector2 miter = ContourMiterAtVertex(contour, idx);
+                AddStripVertex(verts, normals, uvs, p, miter);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                AddStripQuad(tris, baseVi + i * 2);
+            }
+        }
+
+        private void EmitContourStripWrapped(GridHighlightContourBuilder.Contour contour, float s0, float s1, float L,
+            List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, List<int> tris)
+        {
+            // emit [s0, L] then [0, s1]
+            var points = new List<(Vector2 pos, Vector2 miter)>(8);
+            // from s0 to L
+            SampleContour(contour, s0, out Vector2 p0, out Vector2 d0s);
+            points.Add((p0, MiterAtArc(contour, s0, d0s)));
+            for (int i = 0; i < contour.Points.Count; i++)
+            {
+                float a = contour.Points[i].ArcLength;
+                if (a > s0 + 0.0001f && a < L - 0.0001f)
+                    points.Add((contour.Points[i].Position, ContourMiterAtVertex(contour, i)));
+            }
+            points.Add((contour.Points[0].Position, ContourMiterAtVertex(contour, 0))); // L point
+            // from 0 to s1 (skip 0 point if same as L)
+            for (int i = 1; i < contour.Points.Count; i++)
+            {
+                float a = contour.Points[i].ArcLength;
+                if (a > 0.0001f && a < s1 - 0.0001f)
+                    points.Add((contour.Points[i].Position, ContourMiterAtVertex(contour, i)));
+            }
+            if (s1 > 0.0001f)
+            {
+                SampleContour(contour, s1, out Vector2 p1, out Vector2 d1s);
+                points.Add((p1, MiterAtArc(contour, s1, d1s)));
+            }
+            if (points.Count < 2) return;
+            int baseVi = verts.Count;
+            for (int i = 0; i < points.Count; i++)
+            {
+                AddStripVertex(verts, normals, uvs, points[i].pos, points[i].miter);
+            }
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                AddStripQuad(tris, baseVi + i * 2);
+            }
+        }
+
+        private void BuildDashedOutlineMesh(List<GridHighlightContourBuilder.Contour> contours, float halfWidthWorld,
+            float dashLenWorld, float gapLenWorld, float periodWorld, float offsetWorld,
+            List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, List<int> tris)
+        {
+            for (int c = 0; c < contours.Count; c++)
+            {
+                var contour = contours[c];
+                int n = contour.Points.Count;
+                if (n < 3) continue;
+                float L = contour.TotalLength;
+                if (L <= 0.0001f) continue;
+
+                // Normalize offset into [0, period)
+                float off = offsetWorld % periodWorld;
+                if (off < 0f) off += periodWorld;
+
+                // Find first dash start
+                float dashStart = -off;
+                while (dashStart + dashLenWorld < 0f) dashStart += periodWorld;
+                while (dashStart > 0f) dashStart -= periodWorld;
+
+                for (float s = dashStart; s < L; s += periodWorld)
+                {
+                    float ds0 = s;
+                    float ds1 = s + dashLenWorld;
+                    if (ds1 <= 0f) continue;
+                    if (ds0 >= L) break;
+
+                    if (ds0 < 0f && ds1 > L)
+                    {
+                        BuildSolidOutlineMeshSingle(contour, verts, normals, uvs, tris);
+                        break;
+                    }
+
+                    if (ds0 < 0f)
+                    {
+                        // Wraps across 0: [L+ds0, L] + [0, ds1]
+                        EmitContourStripWrapped(contour, L + ds0, ds1, L, verts, normals, uvs, tris);
+                    }
+                    else if (ds1 > L)
+                    {
+                        // Wraps across L: [ds0, L] + [0, ds1-L]
+                        EmitContourStripWrapped(contour, ds0, ds1 - L, L, verts, normals, uvs, tris);
+                    }
+                    else
+                    {
+                        EmitContourStrip(contour, ds0, ds1, halfWidthWorld, verts, normals, uvs, tris);
+                    }
+                }
+            }
         }
 
         private void OnDestroy()

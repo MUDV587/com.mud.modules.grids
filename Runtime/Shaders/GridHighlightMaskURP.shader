@@ -124,8 +124,6 @@ Shader "MUD.Modules.Grids/GridHighlightMask"
                 int2 maskPixel = cell - (int2)_MaskOriginCell.xy;
 
                 float occupied = SampleMask(maskPixel);
-                if (occupied <= 0.5)
-                    discard;
 
                 float2 outlineWorld = pixelWorld * max(_OutlineWidthPixels, 0.0);
 
@@ -147,29 +145,65 @@ Shader "MUD.Modules.Grids/GridHighlightMask"
 
                 // Edge type: 0=none, 1=top, 2=bottom, 3=left, 4=right
                 int edgeType = 0;
-                if (!left && nearLeft) edgeType = 3;
-                if (!right && nearRight) edgeType = 4;
-                if (!down && nearBottom) edgeType = 2;
-                if (!up && nearTop) edgeType = 1;
+                bool outlineEdge = false;
 
-                bool outlineEdge = edgeType != 0;
-
-                // Concave inner corners (S2): inherit dominant edge phase/direction.
-                if (!outlineEdge)
+                if (occupied > 0.5)
                 {
-                    bool upLeft = SampleMask(maskPixel + int2(-1, 1)) > 0.5;
-                    bool upRight = SampleMask(maskPixel + int2(1, 1)) > 0.5;
-                    bool downLeft = SampleMask(maskPixel + int2(-1, -1)) > 0.5;
-                    bool downRight = SampleMask(maskPixel + int2(1, -1)) > 0.5;
+                    if (!left && nearLeft) edgeType = 3;
+                    if (!right && nearRight) edgeType = 4;
+                    if (!down && nearBottom) edgeType = 2;
+                    if (!up && nearTop) edgeType = 1;
 
-                    bool concave = false;
-                    bool cornerVertical = false;
-                    if (up && left && !upLeft && nearTop && nearLeft) { concave = true; cornerVertical = (distLeft / max(outlineWorld.x, 0.00001)) <= (distTop / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 3 : 1; }
-                    else if (up && right && !upRight && nearTop && nearRight) { concave = true; cornerVertical = (distRight / max(outlineWorld.x, 0.00001)) <= (distTop / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 4 : 1; }
-                    else if (down && left && !downLeft && nearBottom && nearLeft) { concave = true; cornerVertical = (distLeft / max(outlineWorld.x, 0.00001)) <= (distBottom / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 3 : 2; }
-                    else if (down && right && !downRight && nearBottom && nearRight) { concave = true; cornerVertical = (distRight / max(outlineWorld.x, 0.00001)) <= (distBottom / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 4 : 2; }
+                    outlineEdge = edgeType != 0;
 
-                    outlineEdge = concave;
+                    // Concave inner corners (S2): inherit dominant edge phase/direction.
+                    if (!outlineEdge)
+                    {
+                        bool upLeft = SampleMask(maskPixel + int2(-1, 1)) > 0.5;
+                        bool upRight = SampleMask(maskPixel + int2(1, 1)) > 0.5;
+                        bool downLeft = SampleMask(maskPixel + int2(-1, -1)) > 0.5;
+                        bool downRight = SampleMask(maskPixel + int2(1, -1)) > 0.5;
+
+                        bool concave = false;
+                        bool cornerVertical = false;
+                        if (up && left && !upLeft && nearTop && nearLeft) { concave = true; cornerVertical = (distLeft / max(outlineWorld.x, 0.00001)) <= (distTop / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 3 : 1; }
+                        else if (up && right && !upRight && nearTop && nearRight) { concave = true; cornerVertical = (distRight / max(outlineWorld.x, 0.00001)) <= (distTop / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 4 : 1; }
+                        else if (down && left && !downLeft && nearBottom && nearLeft) { concave = true; cornerVertical = (distLeft / max(outlineWorld.x, 0.00001)) <= (distBottom / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 3 : 2; }
+                        else if (down && right && !downRight && nearBottom && nearRight) { concave = true; cornerVertical = (distRight / max(outlineWorld.x, 0.00001)) <= (distBottom / max(outlineWorld.y, 0.00001)); edgeType = cornerVertical ? 4 : 2; }
+
+                        outlineEdge = concave;
+                    }
+                }
+                else
+                {
+                    // Outside outline for convex outer corners/edges: draw in empty cells adjacent to occupied cells.
+                    if (up && nearTop) edgeType = 2;          // bottom edge of occupied cell above
+                    if (down && nearBottom) edgeType = 1;     // top edge of occupied cell below
+                    if (left && nearLeft) edgeType = 4;       // right edge of occupied cell left
+                    if (right && nearRight) edgeType = 3;     // left edge of occupied cell right
+
+                    outlineEdge = edgeType != 0;
+
+                    if (!outlineEdge)
+                    {
+                        bool upLeft = SampleMask(maskPixel + int2(-1, 1)) > 0.5;
+                        bool upRight = SampleMask(maskPixel + int2(1, 1)) > 0.5;
+                        bool downLeft = SampleMask(maskPixel + int2(-1, -1)) > 0.5;
+                        bool downRight = SampleMask(maskPixel + int2(1, -1)) > 0.5;
+
+                        bool convexCorner = false;
+                        // Use a single edgeType for the whole outside convex corner to avoid a diagonal dash seam.
+                        // Pick the incoming CW edge so phase is continuous with that adjacent outside strip.
+                        if (upLeft && !up && !left && nearTop && nearLeft) { convexCorner = true; edgeType = 1; }       // top edge (+X) turns to right edge
+                        else if (upRight && !up && !right && nearTop && nearRight) { convexCorner = true; edgeType = 2; } // bottom edge (-X) turns to left edge
+                        else if (downLeft && !down && !left && nearBottom && nearLeft) { convexCorner = true; edgeType = 3; } // left edge (+Y) turns to top edge
+                        else if (downRight && !down && !right && nearBottom && nearRight) { convexCorner = true; edgeType = 4; } // right edge (-Y) turns to bottom edge
+
+                        outlineEdge = convexCorner;
+                    }
+
+                    if (!outlineEdge)
+                        discard;
                 }
 
                 bool fillEnabled = _FillEnabled > 0.5;
@@ -182,13 +216,13 @@ Shader "MUD.Modules.Grids/GridHighlightMask"
                     float gapLen = max(_OutlineDashGap, 0.1);
                     float period = dashLen + gapLen;
 
-                    float pxPerWorldX = max(fwidth(worldPos.x), 0.00001);
-                    float pxPerWorldY = max(fwidth(worldPos.y), 0.00001);
+                    float pxPerWorldX = 1.0 / max(fwidth(worldPos.x), 0.00001);
+                    float pxPerWorldY = 1.0 / max(fwidth(worldPos.y), 0.00001);
                     float coordCW;
-                    if (edgeType == 1) coordCW = worldPos.x / pxPerWorldX;        // top: CW -> +X
-                    else if (edgeType == 2) coordCW = -worldPos.x / pxPerWorldX;  // bottom: CW -> -X
-                    else if (edgeType == 3) coordCW = worldPos.y / pxPerWorldY;   // left: CW -> +Y
-                    else coordCW = -worldPos.y / pxPerWorldY;                     // right: CW -> -Y
+                    if (edgeType == 1) coordCW = worldPos.x * pxPerWorldX;        // top: CW -> +X
+                    else if (edgeType == 2) coordCW = -worldPos.x * pxPerWorldX;   // bottom: CW -> -X
+                    else if (edgeType == 3) coordCW = worldPos.y * pxPerWorldY;    // left: CW -> +Y
+                    else coordCW = -worldPos.y * pxPerWorldY;                      // right: CW -> -Y
 
                     // frac((coord + v*t)/period) moves pattern in -v direction; use -1 for +CW flow.
                     float dirSign = (_OutlineDashClockwise > 0.5) ? -1.0 : 1.0;
@@ -200,7 +234,7 @@ Shader "MUD.Modules.Grids/GridHighlightMask"
 
                 if (drawOutline)
                     return _OutlineColor;
-                if (fillEnabled)
+                if (occupied > 0.5 && fillEnabled)
                     return _FillColor;
                 discard;
                 return float4(0, 0, 0, 0);

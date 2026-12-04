@@ -1,4 +1,5 @@
 
+using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Serialization;
@@ -76,21 +77,60 @@ namespace MUD.Modules.Grids
         private bool meshDirty = true;
 
         // Settings snapshot for dirty detection
-        private Vector2 snapOrigin;
-        private float snapCellSizeX;
-        private float snapCellSizeY;
-        private Color snapMinorColor;
-        private Color snapMajorColor;
-        private Color snapBoundaryColor;
-        private float snapMinorWidth;
-        private float snapMajorWidth;
-        private float snapBoundaryWidth;
-        private int snapMajorEvery;
-        private GridBoundsMode snapBoundsMode;
-        private Vector2Int snapMinCell;
-        private Vector2Int snapSizeInCells;
-        private bool snapShowBoundary;
-        private float snapMinimumCellPixelSize;
+        private struct SettingsSnapshot
+        {
+            public Vector2 origin;
+            public float cellSizeX, cellSizeY;
+            public Color minorColor, majorColor, boundaryColor;
+            public float minorWidth, majorWidth, boundaryWidth;
+            public int majorEvery;
+            public bool showMajor;
+            public GridBoundsMode boundsMode;
+            public Vector2Int minCell, sizeInCells;
+            public bool showBoundary;
+            public float minimumCellPixelSize;
+            public bool showAxisX, showAxisY;
+            public float axisXWidth, axisYWidth;
+            public Color axisXColor, axisYColor;
+            public float minorFadeStart, minorFadeEnd, majorFadeStart, majorFadeEnd;
+            public bool infiniteViewFadeEnabled;
+            public float infiniteFadeStart, infiniteFadeEnd;
+
+            public static bool Equals(in SettingsSnapshot a, in SettingsSnapshot b)
+            {
+                return a.origin == b.origin
+                    && Mathf.Approximately(a.cellSizeX, b.cellSizeX)
+                    && Mathf.Approximately(a.cellSizeY, b.cellSizeY)
+                    && a.minorColor == b.minorColor
+                    && a.majorColor == b.majorColor
+                    && a.boundaryColor == b.boundaryColor
+                    && Mathf.Approximately(a.minorWidth, b.minorWidth)
+                    && Mathf.Approximately(a.majorWidth, b.majorWidth)
+                    && Mathf.Approximately(a.boundaryWidth, b.boundaryWidth)
+                    && a.majorEvery == b.majorEvery
+                    && a.showMajor == b.showMajor
+                    && a.boundsMode == b.boundsMode
+                    && a.minCell == b.minCell
+                    && a.sizeInCells == b.sizeInCells
+                    && a.showBoundary == b.showBoundary
+                    && Mathf.Approximately(a.minimumCellPixelSize, b.minimumCellPixelSize)
+                    && a.showAxisX == b.showAxisX
+                    && a.showAxisY == b.showAxisY
+                    && Mathf.Approximately(a.axisXWidth, b.axisXWidth)
+                    && Mathf.Approximately(a.axisYWidth, b.axisYWidth)
+                    && a.axisXColor == b.axisXColor
+                    && a.axisYColor == b.axisYColor
+                    && Mathf.Approximately(a.minorFadeStart, b.minorFadeStart)
+                    && Mathf.Approximately(a.minorFadeEnd, b.minorFadeEnd)
+                    && Mathf.Approximately(a.majorFadeStart, b.majorFadeStart)
+                    && Mathf.Approximately(a.majorFadeEnd, b.majorFadeEnd)
+                    && a.infiniteViewFadeEnabled == b.infiniteViewFadeEnabled
+                    && Mathf.Approximately(a.infiniteFadeStart, b.infiniteFadeStart)
+                    && Mathf.Approximately(a.infiniteFadeEnd, b.infiniteFadeEnd);
+            }
+        }
+
+        private SettingsSnapshot snap;
 
 
         // =========================================================
@@ -195,8 +235,56 @@ namespace MUD.Modules.Grids
         private static readonly int ShowBoundaryID =
             Shader.PropertyToID("_ShowBoundary");
 
+        private static readonly int ShowMajorID =
+            Shader.PropertyToID("_ShowMajor");
+
         private static readonly int MinCellPixelSizeID =
             Shader.PropertyToID("_MinCellPixelSize");
+
+        private static readonly int ShowAxisXID =
+            Shader.PropertyToID("_ShowAxisX");
+
+        private static readonly int ShowAxisYID =
+            Shader.PropertyToID("_ShowAxisY");
+
+        private static readonly int AxisXWidthID =
+            Shader.PropertyToID("_AxisXWidth");
+
+        private static readonly int AxisYWidthID =
+            Shader.PropertyToID("_AxisYWidth");
+
+        private static readonly int AxisXColorID =
+            Shader.PropertyToID("_AxisXColor");
+
+        private static readonly int AxisYColorID =
+            Shader.PropertyToID("_AxisYColor");
+
+        private static readonly int MinorFadeStartID =
+            Shader.PropertyToID("_MinorFadeStart");
+
+        private static readonly int MinorFadeEndID =
+            Shader.PropertyToID("_MinorFadeEnd");
+
+        private static readonly int MajorFadeStartID =
+            Shader.PropertyToID("_MajorFadeStart");
+
+        private static readonly int MajorFadeEndID =
+            Shader.PropertyToID("_MajorFadeEnd");
+
+        private static readonly int ViewCenterID =
+            Shader.PropertyToID("_ViewCenter");
+
+        private static readonly int ViewHalfSizeID =
+            Shader.PropertyToID("_ViewHalfSize");
+
+        private static readonly int InfiniteFadeEnabledID =
+            Shader.PropertyToID("_InfiniteFadeEnabled");
+
+        private static readonly int InfiniteFadeStartID =
+            Shader.PropertyToID("_InfiniteFadeStart");
+
+        private static readonly int InfiniteFadeEndID =
+            Shader.PropertyToID("_InfiniteFadeEnd");
 
 
         // =========================================================
@@ -235,14 +323,16 @@ namespace MUD.Modules.Grids
 
             settings.Validate();
 
-            if (shaderDirty || HasSettingsChanged())
+            bool cameraChanged = HasCameraChanged();
+
+            if (shaderDirty || HasSettingsChanged() || cameraChanged)
             {
                 UpdateShaderProperties();
                 CaptureSettingsSnapshot();
                 shaderDirty = false;
             }
 
-            if (meshDirty || HasCameraChanged())
+            if (meshDirty || cameraChanged)
             {
                 UpdateGridMesh();
                 CaptureCameraSnapshot();
@@ -304,18 +394,7 @@ namespace MUD.Modules.Grids
         {
             if (gridShader == null)
             {
-                gridShader =
-                    Shader.Find("MUD.Modules.Grids/Grid");
-            }
-
-            if (gridShader == null)
-            {
-                Debug.LogError(
-                    "[GridRenderer] Grid shader not found.",
-                    this
-                );
-
-                return;
+                throw new InvalidOperationException($"GridRenderer on '{name}': Required shader 'MUD.Modules.Grids/Grid' not found.");
             }
 
             if (gridMaterial != null)
@@ -427,48 +506,106 @@ namespace MUD.Modules.Grids
             );
 
             gridMaterial.SetFloat(
+                ShowMajorID,
+                settings.showMajor ? 1f : 0f
+            );
+
+            gridMaterial.SetFloat(
                 MinCellPixelSizeID,
                 settings.minimumCellPixelSize
             );
+
+            gridMaterial.SetFloat(
+                ShowAxisXID,
+                settings.showAxisX ? 1f : 0f
+            );
+
+            gridMaterial.SetFloat(
+                ShowAxisYID,
+                settings.showAxisY ? 1f : 0f
+            );
+
+            gridMaterial.SetFloat(
+                AxisXWidthID,
+                settings.axisXWidth
+            );
+
+            gridMaterial.SetFloat(
+                AxisYWidthID,
+                settings.axisYWidth
+            );
+
+            gridMaterial.SetColor(
+                AxisXColorID,
+                settings.axisXColor
+            );
+
+            gridMaterial.SetColor(
+                AxisYColorID,
+                settings.axisYColor
+            );
+
+            gridMaterial.SetFloat(MinorFadeStartID, settings.minorFadeStart);
+            gridMaterial.SetFloat(MinorFadeEndID, settings.minorFadeEnd);
+            gridMaterial.SetFloat(MajorFadeStartID, settings.majorFadeStart);
+            gridMaterial.SetFloat(MajorFadeEndID, settings.majorFadeEnd);
+
+            Vector3 camPos = targetCamera != null ? targetCamera.transform.position : Vector3.zero;
+            float orthoSize = targetCamera != null ? Mathf.Max(0.01f, targetCamera.orthographicSize) : 10f;
+            float aspect = targetCamera != null ? Mathf.Max(0.01f, targetCamera.aspect) : 1f;
+            Vector2 halfSize = new Vector2(orthoSize * aspect, orthoSize);
+            gridMaterial.SetVector(ViewCenterID, new Vector4(camPos.x, camPos.y, 0f, 0f));
+            gridMaterial.SetVector(ViewHalfSizeID, new Vector4(halfSize.x, halfSize.y, 0f, 0f));
+            gridMaterial.SetFloat(InfiniteFadeEnabledID, settings.infiniteViewFadeEnabled ? 1f : 0f);
+            gridMaterial.SetFloat(InfiniteFadeStartID, settings.infiniteFadeStart);
+            gridMaterial.SetFloat(InfiniteFadeEndID, settings.infiniteFadeEnd);
         }
 
 
+        private SettingsSnapshot BuildSettingsSnapshot()
+        {
+            return new SettingsSnapshot
+            {
+                origin = settings.origin,
+                cellSizeX = settings.cellSizeX,
+                cellSizeY = settings.cellSizeY,
+                minorColor = settings.minorLineColor,
+                majorColor = settings.majorLineColor,
+                boundaryColor = settings.boundaryColor,
+                minorWidth = settings.minorLineWidth,
+                majorWidth = settings.majorLineWidth,
+                boundaryWidth = settings.boundaryLineWidth,
+                majorEvery = settings.majorLineEvery,
+                showMajor = settings.showMajor,
+                boundsMode = settings.boundsMode,
+                minCell = settings.minCell,
+                sizeInCells = settings.sizeInCells,
+                showBoundary = showBoundary,
+                minimumCellPixelSize = settings.minimumCellPixelSize,
+                showAxisX = settings.showAxisX,
+                showAxisY = settings.showAxisY,
+                axisXWidth = settings.axisXWidth,
+                axisYWidth = settings.axisYWidth,
+                axisXColor = settings.axisXColor,
+                axisYColor = settings.axisYColor,
+                minorFadeStart = settings.minorFadeStart,
+                minorFadeEnd = settings.minorFadeEnd,
+                majorFadeStart = settings.majorFadeStart,
+                majorFadeEnd = settings.majorFadeEnd,
+                infiniteViewFadeEnabled = settings.infiniteViewFadeEnabled,
+                infiniteFadeStart = settings.infiniteFadeStart,
+                infiniteFadeEnd = settings.infiniteFadeEnd,
+            };
+        }
+
         private bool HasSettingsChanged()
         {
-            return snapOrigin != settings.origin
-                || !Mathf.Approximately(snapCellSizeX, settings.cellSizeX)
-                || !Mathf.Approximately(snapCellSizeY, settings.cellSizeY)
-                || snapMinorColor != settings.minorLineColor
-                || snapMajorColor != settings.majorLineColor
-                || snapBoundaryColor != settings.boundaryColor
-                || !Mathf.Approximately(snapMinorWidth, settings.minorLineWidth)
-                || !Mathf.Approximately(snapMajorWidth, settings.majorLineWidth)
-                || !Mathf.Approximately(snapBoundaryWidth, settings.boundaryLineWidth)
-                || snapMajorEvery != settings.majorLineEvery
-                || snapBoundsMode != settings.boundsMode
-                || snapMinCell != settings.minCell
-                || snapSizeInCells != settings.sizeInCells
-                || snapShowBoundary != showBoundary
-                || !Mathf.Approximately(snapMinimumCellPixelSize, settings.minimumCellPixelSize);
+            return !SettingsSnapshot.Equals(snap, BuildSettingsSnapshot());
         }
 
         private void CaptureSettingsSnapshot()
         {
-            snapOrigin = settings.origin;
-            snapCellSizeX = settings.cellSizeX;
-            snapCellSizeY = settings.cellSizeY;
-            snapMinorColor = settings.minorLineColor;
-            snapMajorColor = settings.majorLineColor;
-            snapBoundaryColor = settings.boundaryColor;
-            snapMinorWidth = settings.minorLineWidth;
-            snapMajorWidth = settings.majorLineWidth;
-            snapBoundaryWidth = settings.boundaryLineWidth;
-            snapMajorEvery = settings.majorLineEvery;
-            snapBoundsMode = settings.boundsMode;
-            snapMinCell = settings.minCell;
-            snapSizeInCells = settings.sizeInCells;
-            snapShowBoundary = showBoundary;
-            snapMinimumCellPixelSize = settings.minimumCellPixelSize;
+            snap = BuildSettingsSnapshot();
         }
 
         private bool HasCameraChanged()

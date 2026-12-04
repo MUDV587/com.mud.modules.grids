@@ -2,15 +2,21 @@
 
 Import **Grid Demos** from Unity Package Manager.
 
-## Included Scenes
+## Included Scene
 
-- **00_QuickStart** - Minimal GridRenderer + GridHighlightRenderer setup.
-- **01_GridRendering** - Minor/major/boundary lines, bounds modes, cell size, origin, boundary toggle.
-- **02_BoundsAndCoordinates** - Screen-to-cell hover, bounds checks, world center/bounds display.
-- **03_Highlights** - Hover/selection/static layers, range selection, layer query APIs, finite/infinite toggle.
-- **04_LodFade** - Zoom LOD/fade with `minimumCellPixelSize` presets.
-- **05_StyleShowcase** - Fill/outline toggles, outline width, opacity, color presets.
-- **06_DashOutline** - Dashed/animated outlines, dash/gap/offset/speed/CW-CCW controls.
+- **GridDemo** - Single-scene demo with left feature list, center GameView, and right parameter panel.
+
+## Pages
+
+- **Quick Start** - Minimal `GridRenderer` + `GridHighlightRenderer` setup.
+- **Grid Rendering** - Minor/major/boundary lines, bounds modes, cell size, origin, boundary toggle.
+- **Bounds & Coordinates** - Screen-to-cell hover, bounds checks, world center/bounds display.
+- **Bounds Edit** - Drag 4 edges / 4 corners to resize finite bounds, with UGUI handles and cursor feedback.
+- **Highlights** - Hover/selection/static layers, range selection, layer query APIs, finite/infinite toggle.
+- **LOD Fade** - Zoom LOD/fade with `minimumCellPixelSize` presets.
+- **Style Showcase** - Fill/outline toggles, outline width, opacity, color presets.
+- **Dash Outline** - Dashed/animated outlines, dash/gap/offset/speed/CW/CCW controls.
+- **Outline Modes** - `MaskLocal / Sdf / GeometryArcLength` rendering mode comparison.
 
 ## Preview
 

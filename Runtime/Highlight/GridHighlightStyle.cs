@@ -19,6 +19,16 @@ namespace MUD.Modules.Grids
         [Min(0f)]
         public float outlineWidth = 2f;
 
+        [Tooltip("Outline rendering mode: MaskLocal (fast), Sdf (smooth edge), GeometryArcLength (arc-length dash, best for dashed outlines).")]
+        public GridHighlightOutlineRenderMode outlineRenderMode = GridHighlightOutlineRenderMode.MaskLocal;
+
+        [Tooltip("Corner style for SDF outline mode. Ignored by MaskLocal/Arc.")]
+        public GridHighlightOutlineCornerStyle outlineCornerStyle = GridHighlightOutlineCornerStyle.Round;
+
+        [Tooltip("Corner radius in screen pixels for SDF Round/Chamfer. 0 = auto (uses outline width). Larger values make corners rounder/chamfered; clamped by outline width.")]
+        [Min(0f)]
+        public float outlineCornerRadius = 0f;
+
         [Header("Outline Dash")]
         public bool outlineDashEnabled = false;
         [Min(0.1f)] public float outlineDashLength = 6f;
@@ -41,6 +51,9 @@ namespace MUD.Modules.Grids
                 outlineEnabled = outlineEnabled,
                 outlineColor = outlineColor,
                 outlineWidth = outlineWidth,
+                outlineRenderMode = outlineRenderMode,
+                outlineCornerStyle = outlineCornerStyle,
+                outlineCornerRadius = outlineCornerRadius,
                 outlineDashEnabled = outlineDashEnabled,
                 outlineDashLength = outlineDashLength,
                 outlineDashGap = outlineDashGap,
@@ -69,6 +82,7 @@ namespace MUD.Modules.Grids
         public void Validate()
         {
             outlineWidth = Mathf.Max(0f, outlineWidth);
+            outlineCornerRadius = Mathf.Max(0f, outlineCornerRadius);
             outlineDashLength = Mathf.Max(0.1f, outlineDashLength);
             outlineDashGap = Mathf.Max(0.1f, outlineDashGap);
             opacity = Mathf.Clamp01(opacity);

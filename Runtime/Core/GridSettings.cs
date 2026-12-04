@@ -57,23 +57,40 @@ namespace MUD.Modules.Grids
         [Min(1)]
         public int majorLineEvery = 10;
 
-        [Min(0.001f)]
-        public float minorLineWidth = 0.025f;
+        public bool showMajor = true;
 
         [Min(0.001f)]
-        public float majorLineWidth = 0.045f;
+        public float minorLineWidth = 1.0f;
 
         [Min(0.001f)]
-        public float boundaryLineWidth = 0.075f;
+        public float majorLineWidth = 1.6f;
 
+        [Min(0.001f)]
+        public float boundaryLineWidth = 2.0f;
+
+        // Neutral dark (DCC-like) defaults
         public Color minorLineColor =
-            new Color(0.35f, 0.38f, 0.42f, 0.55f);
+            new Color(0.45f, 0.47f, 0.50f, 0.22f);
 
         public Color majorLineColor =
-            new Color(0.55f, 0.58f, 0.62f, 0.8f);
+            new Color(0.62f, 0.65f, 0.68f, 0.38f);
 
         public Color boundaryColor =
-            new Color(0.9f, 0.9f, 0.95f, 1f);
+            new Color(0.82f, 0.84f, 0.88f, 0.90f);
+
+        [Header("Axes")]
+        public bool showAxisX = true;
+        public bool showAxisY = true;
+
+        [Min(0.001f)]
+        public float axisXWidth = 2.0f;
+
+        [Min(0.001f)]
+        public float axisYWidth = 2.0f;
+
+        // X axis is the horizontal line at y=0 (grid origin), Y axis is the vertical line at x=0.
+        public Color axisXColor = new Color(0.84f, 0.28f, 0.28f, 0.95f);
+        public Color axisYColor = new Color(0.36f, 0.74f, 0.38f, 0.95f);
 
 
         // =========================================================
@@ -89,6 +106,20 @@ namespace MUD.Modules.Grids
         [Tooltip("Maximum cell size in screen pixels.")]
         [Min(0.1f)]
         public float maximumCellPixelSize = 256f;
+
+        [Header("LOD Fade (multipliers of minimumCellPixelSize)")]
+        [Min(0f)] public float minorFadeStart = 1.0f;
+        [Min(0f)] public float minorFadeEnd = 2.0f;
+        [Tooltip("0 = auto (1 / majorLineEvery).")]
+        [Min(0f)] public float majorFadeStart = 0f;
+        [Min(0f)] public float majorFadeEnd = 1.0f;
+
+        [Header("Infinite View Fade")]
+        public bool infiniteViewFadeEnabled = true;
+        [Tooltip("Fade start distance as viewport ratio from center (1 = view edge).")]
+        [Min(0f)] public float infiniteFadeStart = 0.85f;
+        [Tooltip("Fade end distance as viewport ratio from center (1 = view edge).")]
+        [Min(0f)] public float infiniteFadeEnd = 1.05f;
 
 
         // =========================================================
@@ -200,6 +231,42 @@ namespace MUD.Modules.Grids
 
 
         // =========================================================
+        // Theme Presets
+        // =========================================================
+
+        public void ApplyDccDarkPreset()
+        {
+            minorLineColor = new Color(0.45f, 0.47f, 0.50f, 0.22f);
+            majorLineColor = new Color(0.62f, 0.65f, 0.68f, 0.38f);
+            boundaryColor = new Color(0.82f, 0.84f, 0.88f, 0.90f);
+            axisXColor = new Color(0.84f, 0.28f, 0.28f, 0.95f);
+            axisYColor = new Color(0.36f, 0.74f, 0.38f, 0.95f);
+            minorLineWidth = 1.0f;
+            majorLineWidth = 1.6f;
+            boundaryLineWidth = 2.0f;
+            axisXWidth = 2.0f;
+            axisYWidth = 2.0f;
+            showAxisX = true;
+            showAxisY = true;
+        }
+
+        public void ApplyDccLightPreset()
+        {
+            minorLineColor = new Color(0.35f, 0.40f, 0.45f, 0.18f);
+            majorLineColor = new Color(0.25f, 0.32f, 0.38f, 0.32f);
+            boundaryColor = new Color(0.18f, 0.24f, 0.30f, 0.75f);
+            axisXColor = new Color(0.78f, 0.22f, 0.22f, 0.95f);
+            axisYColor = new Color(0.20f, 0.56f, 0.24f, 0.95f);
+            minorLineWidth = 1.0f;
+            majorLineWidth = 1.6f;
+            boundaryLineWidth = 2.0f;
+            axisXWidth = 2.0f;
+            axisYWidth = 2.0f;
+            showAxisX = true;
+            showAxisY = true;
+        }
+
+        // =========================================================
         // Validation
         // =========================================================
 
@@ -219,12 +286,22 @@ namespace MUD.Modules.Grids
             minorLineWidth = Mathf.Max(0.001f, minorLineWidth);
             majorLineWidth = Mathf.Max(0.001f, majorLineWidth);
             boundaryLineWidth = Mathf.Max(0.001f, boundaryLineWidth);
+            axisXWidth = Mathf.Max(0.001f, axisXWidth);
+            axisYWidth = Mathf.Max(0.001f, axisYWidth);
 
             minimumCellPixelSize =
                 Mathf.Max(0.1f, minimumCellPixelSize);
 
             maximumCellPixelSize =
                 Mathf.Max(minimumCellPixelSize, maximumCellPixelSize);
+
+            minorFadeStart = Mathf.Max(0f, minorFadeStart);
+            minorFadeEnd = Mathf.Max(minorFadeStart + 0.001f, minorFadeEnd);
+            majorFadeStart = Mathf.Max(0f, majorFadeStart);
+            majorFadeEnd = Mathf.Max(majorFadeStart + 0.001f, majorFadeEnd);
+
+            infiniteFadeStart = Mathf.Max(0f, infiniteFadeStart);
+            infiniteFadeEnd = Mathf.Max(infiniteFadeStart + 0.001f, infiniteFadeEnd);
 
             RefreshCache();
         }

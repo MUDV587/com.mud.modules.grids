@@ -11,7 +11,7 @@
 - **高亮层** - 基于 Mask 的 `GridHighlightRenderer`，支持相邻格子合并描边、分层样式、屏幕像素描边宽度和 layer 查询/管理 API。
 - **样式控制** - 独立的 fill/outline 开关、outline width、opacity、虚线描边、dash offset/gap/length，以及 CW/CCW 动画流动。
 - **LOD 淡入淡出** - minor/major 网格线根据 cell 屏幕像素尺寸平滑淡入淡出（`GridSettings.minimumCellPixelSize`）。
-- **示例** - Quick Start 和可直接运行的 demo 场景，包含简单 2D 相机控制器。
+- **示例** - 单场景 Demo，包含功能页、参数面板和简单 2D 相机控制器。
 
 ## 预览
 
@@ -135,15 +135,17 @@ bool inside = coords.TryWorldToCell(worldPosition, out Vector2Int hitCell);
 
 ## 示例
 
-在 Package Manager 中导入 **Grid Demos**。示例包含：
+在 Package Manager 中导入 **Grid Demos** 并打开 `GridDemo.unity`。单场景 Demo 包含以下页面：
 
-- `00_QuickStart` - 最小 GridRenderer + 高亮接入。
-- `01_GridRendering` - minor/major/boundary 线、边界模式、cell size、origin、boundary 开关。
-- `02_BoundsAndCoordinates` - 屏幕到 cell hover、边界检查、world center/bounds 显示。
-- `03_Highlights` - hover/selection/static 层、范围选择、layer 查询 API、finite/infinite 切换。
-- `04_LodFade` - `minimumCellPixelSize` 预设控制缩放 LOD/fade。
-- `05_StyleShowcase` - fill/outline 开关、outline width、opacity、颜色预设。
-- `06_DashOutline` - 虚线/动画描边、dash/gap/offset/speed/CW-CCW 控制。
+- **Quick Start** - 最小 GridRenderer + 高亮接入。
+- **Grid Rendering** - minor/major/boundary 线、边界模式、cell size、origin、boundary 开关。
+- **Bounds & Coordinates** - 屏幕到 cell hover、边界检查、world center/bounds 显示。
+- **Bounds Edit** - 拖拽 4 条边 / 4 个角调整有限边界，带 UGUI handle 和光标反馈。
+- **Highlights** - hover/selection/static 层、范围选择、layer 查询 API、finite/infinite 切换。
+- **LOD Fade** - `minimumCellPixelSize` 预设控制缩放 LOD/fade。
+- **Style Showcase** - fill/outline 开关、outline width、opacity、颜色预设。
+- **Dash Outline** - 虚线/动画描边、dash/gap/offset/speed/CW-CCW 控制。
+- **Outline Modes** - `MaskLocal / Sdf / GeometryArcLength` 描边渲染模式对比。
 
 ## 文档
 

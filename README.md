@@ -11,7 +11,7 @@ Runtime grid rendering, coordinate conversion, and highlight module for orthogon
 - **Highlight Layers** - Mask-based `GridHighlightRenderer` with merged adjacent cells, per-layer styles, screen-pixel outlines, and layer query/management APIs.
 - **Style Control** - Independent fill/outline toggles, outline width, opacity, dashed outlines, dash offset/gap/length, and animated CW/CCW flow.
 - **LOD Fade** - Minor/major grid lines fade smoothly by cell screen-pixel size using `GridSettings.minimumCellPixelSize`.
-- **Samples** - Quick Start and playable demo scenes with a simple 2D camera controller.
+- **Samples** - Single-scene demo with feature pages, parameter panel, and a simple 2D camera controller.
 
 ## Preview
 
@@ -135,15 +135,17 @@ bool inside = coords.TryWorldToCell(worldPosition, out Vector2Int hitCell);
 
 ## Samples
 
-Import **Grid Demos** from Package Manager. The sample includes:
+Import **Grid Demos** from Package Manager and open `GridDemo.unity`. The single-scene demo includes pages:
 
-- `00_QuickStart` - Minimal GridRenderer + highlight setup.
-- `01_GridRendering` - Minor/major/boundary lines, bounds modes, cell size, origin, boundary toggle.
-- `02_BoundsAndCoordinates` - Screen-to-cell hover, bounds checks, world center/bounds display.
-- `03_Highlights` - Hover/selection/static layers, range selection, layer query APIs, finite/infinite toggle.
-- `04_LodFade` - Zoom LOD/fade with `minimumCellPixelSize` presets.
-- `05_StyleShowcase` - Fill/outline toggles, outline width, opacity, color presets.
-- `06_DashOutline` - Dashed/animated outlines, dash/gap/offset/speed/CW-CCW controls.
+- **Quick Start** - Minimal GridRenderer + highlight setup.
+- **Grid Rendering** - Minor/major/boundary lines, bounds modes, cell size, origin, boundary toggle.
+- **Bounds & Coordinates** - Screen-to-cell hover, bounds checks, world center/bounds display.
+- **Bounds Edit** - Drag 4 edges / 4 corners to resize finite bounds, with UGUI handles and cursor feedback.
+- **Highlights** - Hover/selection/static layers, range selection, layer query APIs, finite/infinite toggle.
+- **LOD Fade** - Zoom LOD/fade with `minimumCellPixelSize` presets.
+- **Style Showcase** - Fill/outline toggles, outline width, opacity, color presets.
+- **Dash Outline** - Dashed/animated outlines, dash/gap/offset/speed/CW-CCW controls.
+- **Outline Modes** - `MaskLocal / Sdf / GeometryArcLength` rendering mode comparison.
 
 ## Documentation
 
