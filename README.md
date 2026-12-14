@@ -2,35 +2,22 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-Runtime grid rendering, coordinate conversion, and highlight module for orthogonal XY grids in Unity URP.
+Runtime grid rendering for Unity's `Grid` component in URP. Draws the grid of any `GridLayout` - Rectangle, Isometric, Isometric Z as Y and Hexagon - on any plane or axis, with an optional finite range.
 
 ## Features
 
-- **Grid Rendering** - Shader-based minor/major/boundary grid lines for orthogonal XY grids, with finite/infinite bounds and runtime visibility/origin/cell-size controls.
-- **Coordinate Conversion** - `GridCoordinates` for world/cell/screen conversion, optional `GridBounds` constraints, clamped cells, and cell/world bounds.
-- **Highlight Layers** - Mask-based `GridHighlightRenderer` with merged adjacent cells, per-layer styles, screen-pixel outlines, and layer query/management APIs.
-- **Style Control** - Independent fill/outline toggles, outline width, opacity, dashed outlines, dash offset/gap/length, and animated CW/CCW flow.
-- **LOD Fade** - Minor/major grid lines fade smoothly by cell screen-pixel size using `GridSettings.minimumCellPixelSize`.
-- **Samples** - Single-scene demo with feature pages, parameter panel, and a simple 2D camera controller.
-
-## Preview
-
-### Grid Rendering
-
-![Grid Rendering](Documentation~/docs/images/demo-rendering.png)
-
-### Highlights
-
-![Highlights](Documentation~/docs/images/demo-highlights.png)
-
-### Dash Outline
-
-![Dash Outline](Documentation~/docs/images/demo-dash-outline.png)
+- **Unity Grid driven** - reads `cellSize`, `cellGap`, `cellLayout`, `cellSwizzle` and the Grid transform directly; no parallel configuration to keep in sync.
+- **Any plane / axis** - the grid is drawn on the plane spanned by the Grid's cell axes, so XY, XZ, YZ, rotated or skewed grids all work.
+- **Orthographic and perspective cameras** - the drawn quad is built by intersecting the camera view with the grid plane.
+- **Optional finite range** - add `GridBounds` to draw only a half-open cell rectangle; without it the grid is infinite.
+- **Optional bounds outline** - `GridBoundsRenderer` draws the bounds outline with a dedicated unlit shader.
+- **Pixel-based fade** - cells shrink with zoom and fade out smoothly by their screen-pixel size; there is no LOD layer switching.
+- **Style control** - separate colors and pixel widths for grid lines, axes and boundary, optional depth testing.
 
 ## Requirements
 
 - Unity **2022.3 LTS** or newer.
-- **Universal Render Pipeline (URP)**. The package shaders target `UniversalPipeline` (`com.unity.render-pipelines.universal` 14.0.0+).
+- **Universal Render Pipeline (URP)**. The shaders target `UniversalPipeline` (`com.unity.render-pipelines.universal` 14.0.0+).
 
 ## Installation
 
@@ -55,97 +42,59 @@ Add this entry to `Packages/manifest.json`:
 
 ## Quick Start
 
-Add a `GridRenderer` and `GridHighlightRenderer` to an orthographic camera:
+No code required:
+
+1. Create a GameObject with Unity's `Grid` component and configure `cellSize`, `cellGap`, `cellLayout` and `cellSwizzle`.
+2. Add `GridRenderer` (same GameObject or any other).
+3. In the Inspector assign **Grid**, **Target Camera** and **Grid Shader** (`MUD.Modules.Grids/Grid`).
+4. Optional: add `GridBounds` and reference it from `GridRenderer` to limit the drawn range.
+5. Enter Play Mode.
+
+### GridRenderer fields
+
+| Field | Meaning |
+|---|---|
+| Grid / Bounds / Target Camera / Grid Shader | Required references (Bounds optional) |
+| Cell Z | Which cell layer is drawn |
+| Render Layer | GameObject layer used by `Graphics.DrawMesh` |
+| Depth Mode | `Always` (overlay) or `LessEqual` (occluded by scene geometry) |
+| Grid Visible / Show Boundary / Show Axis X/Y | Element toggles |
+| Line / Axis X / Axis Y / Boundary Color + Width | Colors and widths in screen pixels |
+| Minimum Cell Pixel Size, Fade Start/End Multiplier | Fade-out thresholds |
+
+### Reading grid coordinates
 
 ```csharp
 using UnityEngine;
 using MUD.Modules.Grids;
 
-public sealed class GridExample : MonoBehaviour
+public sealed class GridProbe : MonoBehaviour
 {
-    [SerializeField] private GridRenderer gridRenderer;
-    [SerializeField] private GridHighlightRenderer highlightRenderer;
+    [SerializeField] private Grid grid;
 
-    private void Awake()
+    private void Update()
     {
-        if (gridRenderer == null) gridRenderer = GetComponent<GridRenderer>();
-        if (highlightRenderer == null) highlightRenderer = GetComponent<GridHighlightRenderer>();
-
-        GridSettings s = gridRenderer.Settings;
-        s.boundsMode = GridBoundsMode.Finite;
-        s.minCell = new Vector2Int(-5, -4);
-        s.sizeInCells = new Vector2Int(10, 8);
-        s.cellSizeX = 1f;
-        s.cellSizeY = 1f;
-        s.origin = Vector2.zero;
-        s.majorLineEvery = 5;
-        s.minimumCellPixelSize = 4f;
-        s.Validate();
-        gridRenderer.SetSettings(s);
-        gridRenderer.ShowBoundary = true;
-
-        highlightRenderer.CreateLayer("Selection", new GridHighlightStyle
-        {
-            fillEnabled = true,
-            fillColor = new Color(0.2f, 0.65f, 1f, 0.25f),
-            outlineEnabled = true,
-            outlineColor = new Color(0.2f, 0.65f, 1f, 1f),
-            outlineWidth = 2f, // screen pixels
-            outlineDashEnabled = true,
-            outlineDashLength = 6f,
-            outlineDashGap = 4f,
-            outlineDashAnimate = true,
-            outlineDashSpeed = 12f,
-            outlineDashClockwise = true
-        });
-        highlightRenderer.SetCells("Selection", new[]
-        {
-            new Vector2Int(0, 0), new Vector2Int(1, 0), new Vector2Int(0, 1)
-        });
+        GridSpace space = GridSpace.From(grid);
+        Vector2 cell = space.WorldToGrid(transform.position); // continuous cell index
+        Vector3 world = space.GridToWorld(cell);               // back to the plane
     }
 }
 ```
 
-## Standalone Coordinate System
-
-`GridCoordinates` can be used independently (no renderer required):
-
-```csharp
-var coords = new GridCoordinates(
-    origin: Vector2.zero,
-    cellSize: new Vector2(1f, 1f),
-    hasBounds: true,
-    bounds: GridBounds.FromMinSize(Vector2Int.zero, new Vector2Int(10, 10)));
-
-Vector2Int cell = coords.WorldToCell(worldPosition);
-Vector3 center = coords.GetCellCenterWorld(cell);
-bool inside = coords.TryWorldToCell(worldPosition, out Vector2Int hitCell);
-```
-
-`GridCoordinateSystem` is kept as an obsolete compatibility alias; prefer `GridCoordinates`.
-
 ## Behavior Notes
 
-- **Shader boundary**: Grid boundary is rendered by the grid shader. Control it with `GridRenderer.ShowBoundary` and `GridSettings.boundaryColor/boundaryLineWidth`.
-- **Highlight outline width**: `GridHighlightStyle.outlineWidth` is in **screen pixels**. Old serialized small world-unit values may appear very thin.
-- **LOD fade**: `minimumCellPixelSize` controls when minor/major lines fade out as cells become small. `maximumCellPixelSize` is currently reserved.
-- **Bounds**: `GridBounds` uses a half-open interval `[Min, MaxExclusive)`. `GridSettings.GetBounds()` and `CreateCoordinates()` provide convenient bridges.
-- **Infinite highlights**: Infinite mode uses a visible-window mask with padding; selected cells outside the window remain in layer data but are not drawn.
-- **Dashed animation**: Dashed outline animation uses edge-direction mapping (Scheme A). CW/CCW direction is correct, but complex merged concave outlines may show minor phase jumps.
+- **Bounds**: `GridBounds` uses a half-open rectangle `[MinCell, MaxCellExclusive)` in Unity cell coordinates. Without the component the grid is infinite.
+- **Hexagon layout**: Unity's hex cells are pointy-top hexagons whose bounding box is `cellSize`; rows are offset every other row. The renderer uses Unity's own offset cell coordinates for bounds, verified against `GridLayout.WorldToCell`.
+- **cellGap**: for Rectangle/Isometric the cell pitch is `cellSize + cellGap` and the drawn cell is `cellSize`; for Hexagon the drawn hex is shrunk by `cellGap`.
+- **Fade**: lines fade with `smoothstep(minimumCellPixelSize * fadeStart, minimumCellPixelSize * fadeEnd, cellPixels)`. Axes are not faded.
+- **Boundary line**: drawn for parallelogram layouts (Rectangle/Isometric); Hexagon edges are cut cleanly by the range test itself.
 
-## Samples
+## Known Limitations
 
-Import **Grid Demos** from Package Manager and open `GridDemo.unity`. The single-scene demo includes pages:
-
-- **Quick Start** - Minimal GridRenderer + highlight setup.
-- **Grid Rendering** - Minor/major/boundary lines, bounds modes, cell size, origin, boundary toggle.
-- **Bounds & Coordinates** - Screen-to-cell hover, bounds checks, world center/bounds display.
-- **Bounds Edit** - Drag 4 edges / 4 corners to resize finite bounds, with UGUI handles and cursor feedback.
-- **Highlights** - Hover/selection/static layers, range selection, layer query APIs, finite/infinite toggle.
-- **LOD Fade** - Zoom LOD/fade with `minimumCellPixelSize` presets.
-- **Style Showcase** - Fill/outline toggles, outline width, opacity, color presets.
-- **Dash Outline** - Dashed/animated outlines, dash/gap/offset/speed/CW-CCW controls.
-- **Outline Modes** - `MaskLocal / Sdf / GeometryArcLength` rendering mode comparison.
+- **Large world coordinates**: mesh vertices are absolute world positions. Beyond roughly 1e5 units, `float32` precision (about 0.01 at 1e5) makes grid lines jitter. Fix if needed: since the quad is rebuilt every frame, build it relative to the camera and pass the camera position as a `_ViewOrigin` uniform that the shader adds back; alternatively keep the edited map near the world origin.
+- **Perspective camera crossing the grid plane**: when some view corners point away from the plane, a padded fallback quad is used; without a distance fade its edge can be visible on screen.
+- **Hexagon outline width** in the shader is an approximation at sharp corners.
+- Highlight layers are not part of the current runtime; the highlight module is kept aside (`Runtime/Legacy~`) for a rebuild on the new grid model.
 
 ## Documentation
 

@@ -1,19 +1,14 @@
 # MUD Grids
 
-`MUD.Modules.Grids` 是一个用于 Unity URP 的正交 XY 网格运行时模块，提供网格渲染、坐标转换和高亮功能。
-
-它包含基于 Shader 的网格渲染、可独立使用的坐标系统（支持可选边界），以及基于 Mask 的高亮渲染器（支持分层样式）。
-
-![Grid Rendering](../images/demo-rendering.png)
+`MUD.Modules.Grids` 在 Unity URP 中运行时绘制 Unity `Grid` 组件的网格：支持 Rectangle、Isometric、Isometric Z as Y、Hexagon，可在任意平面/轴向，并可选择限定范围与范围描边。
 
 ## 特性
 
-- 基于 Shader 的 minor/major/boundary 网格线渲染
-- Finite/Infinite 边界，`GridBounds` 使用半开区间
-- 可独立使用的 `GridCoordinates`，支持 world/cell/screen 转换
-- 基于 Mask 的高亮，支持相邻合并描边、填充/描边开关、虚线/动画描边
-- 基于 cell 屏幕像素尺寸的 LOD 淡入淡出
-- 可直接运行的示例场景
+- 以 Unity `Grid` 为数据源：直接读取 `cellSize`、`cellGap`、`cellLayout`、`cellSwizzle` 和 Transform
+- 任意平面/轴向，支持正交与透视相机
+- 可选有限范围（`GridBounds`）和范围描边（`GridBoundsRenderer`）
+- 按屏幕像素尺寸淡出，不做 LOD 换层
+- 网格线与轴线样式可配置，可选深度测试
 
 ## 包信息
 

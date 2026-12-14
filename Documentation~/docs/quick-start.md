@@ -1,68 +1,50 @@
 # Quick Start
 
-## Render a Grid
+## Draw a Grid
 
-1. Add `GridRenderer` to an orthographic camera.
-2. Configure `GridSettings` (cell size, origin, bounds, major interval).
-3. Enter Play Mode - the shader-based grid renders automatically.
+1. Create a GameObject with Unity's `Grid` component and configure cell size, gap, layout and swizzle.
+2. Add `GridRenderer` (same GameObject or any other).
+3. In the Inspector assign **Grid**, **Target Camera**, **Grid Material** (a Material using the `MUD.Modules.Grids/Grid` shader) and a scratch **Mesh**.
+4. Optional: add `GridBounds` to the Grid and reference it from `GridRenderer` to limit the drawn range.
+5. Optional: add `GridBoundsRenderer` with a Material using `MUD.Modules.Grids/GridBounds` and a scratch Mesh to outline the range.
+6. Enter Play Mode.
 
-## Add Highlights
+Nothing is created at runtime: materials and meshes are your own assets.
 
-1. Add `GridHighlightRenderer` to the same camera.
-2. Create a layer with a `GridHighlightStyle`.
-3. Set cells on that layer.
+## GridRenderer Fields
+
+| Field | Meaning |
+|---|---|
+| Grid / Bounds / Target Camera / Grid Material / Grid Mesh | References (Bounds optional) |
+| Cell Z | Which cell layer is drawn |
+| Render Layer | GameObject layer used by `Graphics.DrawMesh` |
+| Grid Visible / Show Axis X/Y | Element toggles |
+| Line / Axis X / Axis Y Color + Width | Colors and widths in screen pixels |
+| Minimum Cell Pixel Size, Fade Start/End Multiplier | Fade-out thresholds |
+
+Depth testing is configured on the Material (`_ZTest`): `Always` for an overlay, `LessEqual` to be occluded by scene geometry.
+
+## GridBounds
+
+- `MinCell` and `SizeInCells` define a half-open rectangle `[MinCell, MaxCellExclusive)` in Unity cell coordinates.
+- Disable the component (or remove it) to get an infinite grid.
+- Hexagon cells use Unity's offset cell coordinates.
+
+## Read Grid Coordinates
 
 ```csharp
 using UnityEngine;
 using MUD.Modules.Grids;
 
-public sealed class GridExample : MonoBehaviour
+public sealed class GridProbe : MonoBehaviour
 {
-    [SerializeField] private GridRenderer gridRenderer;
-    [SerializeField] private GridHighlightRenderer highlightRenderer;
+    [SerializeField] private Grid grid;
 
-    private void Awake()
+    private void Update()
     {
-        if (gridRenderer == null) gridRenderer = GetComponent<GridRenderer>();
-        if (highlightRenderer == null) highlightRenderer = GetComponent<GridHighlightRenderer>();
-
-        GridSettings s = gridRenderer.Settings;
-        s.boundsMode = GridBoundsMode.Finite;
-        s.minCell = new Vector2Int(-5, -4);
-        s.sizeInCells = new Vector2Int(10, 8);
-        s.cellSizeX = 1f;
-        s.cellSizeY = 1f;
-        s.origin = Vector2.zero;
-        s.majorLineEvery = 5;
-        s.minimumCellPixelSize = 4f;
-        s.Validate();
-        gridRenderer.SetSettings(s);
-
-        highlightRenderer.CreateLayer("Selection", new GridHighlightStyle
-        {
-            fillColor = new Color(0.2f, 0.65f, 1f, 0.25f),
-            outlineColor = new Color(0.2f, 0.65f, 1f, 1f),
-            outlineWidth = 2f
-        });
-        highlightRenderer.SetCells("Selection", new[]
-        {
-            new Vector2Int(0, 0), new Vector2Int(1, 0), new Vector2Int(0, 1)
-        });
+        GridSpace space = GridSpace.From(grid);
+        Vector2 cell = space.WorldToGrid(transform.position); // continuous cell index
+        Vector3 world = space.GridToWorld(cell);               // back to the plane
     }
 }
-```
-
-## Use Coordinates Standalone
-
-`GridCoordinates` can be used without rendering components:
-
-```csharp
-var coords = new GridCoordinates(
-    origin: Vector2.zero,
-    cellSize: new Vector2(1f, 1f),
-    hasBounds: true,
-    bounds: GridBounds.FromMinSize(Vector2Int.zero, new Vector2Int(10, 10)));
-
-Vector2Int cell = coords.WorldToCell(worldPosition);
-bool inside = coords.TryWorldToCell(worldPosition, out Vector2Int hitCell);
 ```

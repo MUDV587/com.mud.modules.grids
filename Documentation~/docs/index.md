@@ -1,19 +1,14 @@
 # MUD Grids
 
-`MUD.Modules.Grids` is a runtime grid rendering, coordinate conversion, and highlight module for orthogonal XY grids in Unity URP.
-
-It provides shader-based grid rendering, a standalone coordinate system with optional bounds, and a mask-based highlight renderer with per-layer styles.
-
-![Grid Rendering](images/demo-rendering.png)
+`MUD.Modules.Grids` draws the grid of a Unity `Grid` component at runtime in Unity URP: Rectangle, Isometric, Isometric Z as Y and Hexagon layouts on any plane or axis, with an optional finite range and bounds outline.
 
 ## Highlights
 
-- Shader-based minor/major/boundary grid lines
-- Finite/Infinite bounds with half-open `GridBounds`
-- Standalone `GridCoordinates` for world/cell/screen conversion
-- Mask-based highlights with merged outlines, fill/outline toggles, dashed/animated outlines
-- LOD fade based on cell screen-pixel size
-- Playable demo scenes
+- Unity `Grid` driven: `cellSize`, `cellGap`, `cellLayout`, `cellSwizzle` and the transform are read directly
+- Any plane / axis, orthographic or perspective camera
+- Optional finite range (`GridBounds`) and outline (`GridBoundsRenderer`)
+- Pixel-based fade-out, no LOD layer switching
+- Configurable line and axis styles, optional depth test
 
 ## Package
 

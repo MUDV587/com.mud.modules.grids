@@ -5,20 +5,32 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-14
 
 ### Added
 
-- `GridHighlightOutlineRenderMode` with switchable outline rendering modes: `MaskLocal`, `Sdf`, and `GeometryArcLength`.
-- `GridHighlightSdfURP.shader` for smooth-edge mask highlight rendering.
-- `GridHighlightArcLengthURP.shader` and `GridHighlightContourBuilder` for arc-length dashed outline rendering.
-- Unified `GridDemo` sample scene with feature pages, parameter panel, and `Outline Modes` comparison.
-- `Bounds Edit` demo page with 4-edge/4-corner draggable bounds handles, UGUI markers, and cursor feedback.
+- `GridSpace` for world/cell conversion on any grid plane.
+- `GridBounds` component and `GridBoundsRenderer` with the dedicated `GridBoundsURP.shader`.
+- EditMode coverage for `GridSpace`, `GridBounds` and the Unity layout conventions (hex offset coordinates, swizzle, scale, cell Z).
 
 ### Changed
 
-- Consolidated Grid Demos from 7 separate scenes into a single `GridDemo` scene with page-based navigation.
-- Fixed convex outer-corner gap in highlight mask outline rendering (wide outlines).
+- `GridRenderer` is now driven by Unity's `Grid` component (`cellSize`, `cellGap`, `cellLayout`, `cellSwizzle`, transform); Material and scratch Mesh are assigned in the Inspector and updated through a `MaterialPropertyBlock`.
+- Grid rendering supports any plane/axis and both orthographic and perspective cameras; Rectangle/Isometric share the parallelogram lattice, Hexagon uses an SDF.
+- The grid shader fades lines by screen-pixel cell size, clips bounds in continuous coordinates and draws axes along the Grid's local axes.
+- Axis lines are colored by the world axis they align with (X red, Y green, Z blue); axis X and axis Y widths are separate settings.
+- The grid quad is the exact view-frustum footprint on the plane; the padded fallback quad and its edge fade were removed.
+- The `GridDemo` sample was rebuilt as a grid-only demo.
+
+### Removed
+
+- Removed the reserved `GridSettings.maximumCellPixelSize` field.
+- Removed `GridSettings`, `GridCoordinates`, `GridCoordinateResult`, `GridCoordinateSystem`, `GridBoundsMode`, the separate boundary line and the highlight module from the runtime; the highlight code is kept under `Runtime/Legacy~` for a rebuild.
+
+### Fixed
+
+- Hexagon lines no longer vanish or turn hollow at cell borders (the pixel footprint no longer derives from the kinked per-cell SDF).
+- Hexagon edges stay continuous at vertices by taking the minimum distance over neighboring cells.
 
 ## [0.1.0] - 2026-11-30
 

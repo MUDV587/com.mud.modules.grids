@@ -1,8 +1,8 @@
 {
   "name": "com.mud.modules.grids",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "MUD.Modules.Grids",
-  "description": "Runtime grid rendering, coordinate conversion, and highlight module for orthogonal XY grids.",
+  "description": "Runtime grid rendering for Unity's Grid component in URP.",
   "unity": "2022.3",
   "license": "MIT",
   "category": "Framework",
@@ -20,8 +20,8 @@
   "keywords": [
     "grid",
     "rendering",
-    "highlight",
-    "coordinate",
+    "bounds",
+    "unity-grid",
     "runtime",
     "urp"
   ],
@@ -33,7 +33,7 @@
   "samples": [
     {
       "displayName": "Grid Demos",
-      "description": "Quick start and playable scenes demonstrating grid rendering, bounds/coordinates, highlights, LOD fade, styles, dashed/animated outlines, and layer APIs with a simple 2D camera controller.",
+      "description": "Page-based demo for grid rendering, bounds and the bounds outline with a simple 2D camera controller.",
       "path": "Samples~/GridDemo"
     }
   ]

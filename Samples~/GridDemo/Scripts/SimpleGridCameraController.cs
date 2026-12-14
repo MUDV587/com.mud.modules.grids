@@ -10,37 +10,26 @@ namespace MUD.Modules.Grids.Samples
     [RequireComponent(typeof(Camera))]
     public sealed class SimpleGridCameraController : MonoBehaviour
     {
-        [Header("Pan")]
+        [SerializeField] private Camera targetCamera;
         [SerializeField] private bool invertPan = false;
-
-        [Header("Zoom")]
         [SerializeField] private float zoomSpeed = 8f;
         [SerializeField] private float minOrthographicSize = 2f;
         [SerializeField] private float maxOrthographicSize = 30f;
-
-        [Header("Reset")]
         [SerializeField] private KeyCode resetKey = KeyCode.R;
 
-        private Camera targetCamera;
         private Vector3 lastMousePosition;
         private bool dragging;
-
         private Vector3 initialPosition;
         private float initialOrthographicSize;
-        private bool hasInitialState;
 
         private void Awake()
         {
-            targetCamera = GetComponent<Camera>();
-            CacheInitialState();
-            EnsureOrthographic();
-        }
-
-        private void OnEnable()
-        {
             if (targetCamera == null)
-                targetCamera = GetComponent<Camera>();
-            CacheInitialState();
+                return;
+
+            targetCamera.orthographicSize = Mathf.Clamp(targetCamera.orthographicSize, minOrthographicSize, maxOrthographicSize);
+            initialPosition = targetCamera.transform.position;
+            initialOrthographicSize = targetCamera.orthographicSize;
         }
 
         private void Update()
@@ -48,7 +37,6 @@ namespace MUD.Modules.Grids.Samples
             if (targetCamera == null)
                 return;
 
-            EnsureOrthographic();
             HandlePan();
             HandleZoom();
             HandleReset();
@@ -56,30 +44,18 @@ namespace MUD.Modules.Grids.Samples
 
         public void ResetView()
         {
-            if (!hasInitialState || targetCamera == null)
+            if (targetCamera == null)
                 return;
 
             targetCamera.transform.position = initialPosition;
             targetCamera.orthographicSize = initialOrthographicSize;
         }
 
-        private void CacheInitialState()
+        /// <summary>Sets the view that <see cref="ResetView"/> restores.</summary>
+        public void SetHome(Vector3 position, float size)
         {
-            if (hasInitialState || targetCamera == null)
-                return;
-
-            initialPosition = targetCamera.transform.position;
-            initialOrthographicSize = Mathf.Max(0.01f, targetCamera.orthographicSize);
-            hasInitialState = true;
-        }
-
-        private void EnsureOrthographic()
-        {
-            targetCamera.orthographic = true;
-            targetCamera.orthographicSize = Mathf.Clamp(
-                targetCamera.orthographicSize,
-                minOrthographicSize,
-                maxOrthographicSize);
+            initialPosition = position;
+            initialOrthographicSize = Mathf.Clamp(size, minOrthographicSize, maxOrthographicSize);
         }
 
         private void HandlePan()
@@ -91,36 +67,35 @@ namespace MUD.Modules.Grids.Samples
             }
 
             if (Input.GetMouseButtonUp(2))
-            {
                 dragging = false;
-            }
 
-            if (!dragging || !Input.GetMouseButton(2))
+            if (!dragging)
                 return;
 
             Vector3 currentMousePosition = Input.mousePosition;
-            Vector3 delta = currentMousePosition - lastMousePosition;
+            if (!float.IsFinite(currentMousePosition.x) || !float.IsFinite(currentMousePosition.y)
+                || !float.IsFinite(lastMousePosition.x) || !float.IsFinite(lastMousePosition.y))
+            {
+                // No real mouse (headless / unfocused editor): skip until a finite position arrives.
+                lastMousePosition = currentMousePosition;
+                return;
+            }
+            Vector3 worldBefore = targetCamera.ScreenToWorldPoint(lastMousePosition);
+            Vector3 worldAfter = targetCamera.ScreenToWorldPoint(currentMousePosition);
+            Vector3 delta = worldAfter - worldBefore;
+            targetCamera.transform.position += invertPan ? delta : -delta;
             lastMousePosition = currentMousePosition;
-
-            float worldPerPixel = (targetCamera.orthographicSize * 2f) / Mathf.Max(1f, Screen.height);
-            Vector3 move = new Vector3(-delta.x * worldPerPixel, -delta.y * worldPerPixel, 0f);
-            if (invertPan)
-                move = -move;
-
-            targetCamera.transform.position += move;
         }
 
         private void HandleZoom()
         {
             float scroll = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(scroll) < 0.0001f)
+            if (Mathf.Abs(scroll) <= 0.001f)
                 return;
 
-            float size = targetCamera.orthographicSize;
-            float zoomFactor = 1f - (scroll * zoomSpeed * 0.02f);
-            zoomFactor = Mathf.Clamp(zoomFactor, 0.5f, 1.5f);
-            size *= zoomFactor;
-            targetCamera.orthographicSize = Mathf.Clamp(size, minOrthographicSize, maxOrthographicSize);
+            float factor = 1f - (scroll * zoomSpeed * 0.02f);
+            float size = Mathf.Clamp(targetCamera.orthographicSize * Mathf.Clamp(factor, 0.5f, 1.5f), minOrthographicSize, maxOrthographicSize);
+            targetCamera.orthographicSize = size;
         }
 
         private void HandleReset()

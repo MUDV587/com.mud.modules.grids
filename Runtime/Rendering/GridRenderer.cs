@@ -1,5 +1,3 @@
-
-using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Serialization;
@@ -7,337 +5,215 @@ using UnityEngine.Serialization;
 namespace MUD.Modules.Grids
 {
     /// <summary>
-    /// Main grid rendering component.
-    ///
-    /// Responsibilities:
-    /// - Render grid lines through URP shader.
-    /// - Provide shared coordinate system.
-    /// - Supply grid settings to other rendering components.
-    ///
-    /// No input handling or Tile Editor logic is included.
+    /// Draws the grid of a Unity <see cref="Grid"/> component on its cell plane.
+    /// Rectangle, Isometric and Hexagon layouts are supported, with optional finite bounds.
+    /// Material and mesh are assigned in the Inspector; nothing is created at runtime.
     /// </summary>
-    [DefaultExecutionOrder(1000)]
     [ExecuteAlways]
-    [RequireComponent(typeof(Camera))]
+    [DisallowMultipleComponent]
     public sealed class GridRenderer : MonoBehaviour
     {
-        // =========================================================
-        // Inspector
-        // =========================================================
+        [Header("References")]
+        [SerializeField] private Grid grid;
+        [SerializeField] private GridBounds bounds;
+        [SerializeField] private Camera targetCamera;
+        [Tooltip("Material using the MUD.Modules.Grids/Grid shader. Depth test is configured on the material.")]
+        [SerializeField] private Material gridMaterial;
+        [Tooltip("Scratch mesh for the camera quad. It is rewritten every frame.")]
+        [SerializeField] private Mesh gridMesh;
 
-        [Header("Grid Settings")]
-        [SerializeField]
-        private GridSettings settings = new GridSettings();
-
-        [Header("Shader")]
-        [SerializeField]
-        private Shader gridShader;
+        [Header("Plane")]
+        [Tooltip("Cell Z layer that is drawn.")]
+        [SerializeField] private int cellZ;
 
         [Header("Rendering")]
-        [FormerlySerializedAs("sortingOrder")]
         [Tooltip("Unity GameObject layer (0-31) used by Graphics.DrawMesh. Not Sorting Layer.")]
-        [SerializeField, Range(0, 31)]
-        private int renderLayer = 0;
+        [SerializeField, Range(0, 31)] private int renderLayer;
+        [SerializeField] private bool gridVisible = true;
+        [SerializeField] private bool showAxisX = true;
+        [SerializeField] private bool showAxisY = true;
 
-        [SerializeField]
-        private float planeZ = 0f;
+        [Header("Lines")]
+        [SerializeField] private Color lineColor = new Color(0.45f, 0.47f, 0.50f, 0.45f);
+        [Min(0f)] [SerializeField] private float lineWidth = 1f;
+        [SerializeField] private Color axisXColor = new Color(0.84f, 0.28f, 0.28f, 0.95f);
+        [SerializeField] private Color axisYColor = new Color(0.36f, 0.74f, 0.38f, 0.95f);
+        [SerializeField] private Color axisZColor = new Color(0.20f, 0.45f, 0.85f, 0.95f);
+        [FormerlySerializedAs("axisWidth")]
+        [Min(0f)] [SerializeField] private float axisXWidth = 2f;
+        [Min(0f)] [SerializeField] private float axisYWidth = 2f;
 
-        [SerializeField]
-        private bool gridVisible = true;
+        [Header("Fade")]
+        [Tooltip("Cells smaller than this many screen pixels start to fade out.")]
+        [Min(0.1f)] [SerializeField] private float minimumCellPixelSize = 4f;
+        [Min(0f)] [SerializeField] private float fadeStartMultiplier = 1f;
+        [Min(0f)] [SerializeField] private float fadeEndMultiplier = 2f;
 
-        [SerializeField]
-        private bool showBoundary = true;
+        private readonly Vector3[] quadVertices = new Vector3[4];
+        private MaterialPropertyBlock properties;
 
-
-        // =========================================================
-        // Runtime
-        // =========================================================
-
-        private Camera targetCamera;
-        private Material gridMaterial;
-        private Mesh gridMesh;
-
-        private GridCoordinates coordinates;
-#pragma warning disable CS0618
-        private GridCoordinateSystem coordinateSystemCompat;
-#pragma warning restore CS0618
-
-        private Vector3[] quadVertices = new Vector3[4];
-
-        private bool initialized;
-        private bool shaderDirty = true;
-
-        private Vector3 lastCameraPos;
-        private Quaternion lastCameraRot;
-        private float lastOrthoSize;
-        private float lastAspect;
-        private float lastFov;
-        private bool lastOrtho;
-        private float lastPlaneZ;
-        private bool meshDirty = true;
-
-        // Settings snapshot for dirty detection
-        private struct SettingsSnapshot
-        {
-            public Vector2 origin;
-            public float cellSizeX, cellSizeY;
-            public Color minorColor, majorColor, boundaryColor;
-            public float minorWidth, majorWidth, boundaryWidth;
-            public int majorEvery;
-            public bool showMajor;
-            public GridBoundsMode boundsMode;
-            public Vector2Int minCell, sizeInCells;
-            public bool showBoundary;
-            public float minimumCellPixelSize;
-            public bool showAxisX, showAxisY;
-            public float axisXWidth, axisYWidth;
-            public Color axisXColor, axisYColor;
-            public float minorFadeStart, minorFadeEnd, majorFadeStart, majorFadeEnd;
-            public bool infiniteViewFadeEnabled;
-            public float infiniteFadeStart, infiniteFadeEnd;
-
-            public static bool Equals(in SettingsSnapshot a, in SettingsSnapshot b)
-            {
-                return a.origin == b.origin
-                    && Mathf.Approximately(a.cellSizeX, b.cellSizeX)
-                    && Mathf.Approximately(a.cellSizeY, b.cellSizeY)
-                    && a.minorColor == b.minorColor
-                    && a.majorColor == b.majorColor
-                    && a.boundaryColor == b.boundaryColor
-                    && Mathf.Approximately(a.minorWidth, b.minorWidth)
-                    && Mathf.Approximately(a.majorWidth, b.majorWidth)
-                    && Mathf.Approximately(a.boundaryWidth, b.boundaryWidth)
-                    && a.majorEvery == b.majorEvery
-                    && a.showMajor == b.showMajor
-                    && a.boundsMode == b.boundsMode
-                    && a.minCell == b.minCell
-                    && a.sizeInCells == b.sizeInCells
-                    && a.showBoundary == b.showBoundary
-                    && Mathf.Approximately(a.minimumCellPixelSize, b.minimumCellPixelSize)
-                    && a.showAxisX == b.showAxisX
-                    && a.showAxisY == b.showAxisY
-                    && Mathf.Approximately(a.axisXWidth, b.axisXWidth)
-                    && Mathf.Approximately(a.axisYWidth, b.axisYWidth)
-                    && a.axisXColor == b.axisXColor
-                    && a.axisYColor == b.axisYColor
-                    && Mathf.Approximately(a.minorFadeStart, b.minorFadeStart)
-                    && Mathf.Approximately(a.minorFadeEnd, b.minorFadeEnd)
-                    && Mathf.Approximately(a.majorFadeStart, b.majorFadeStart)
-                    && Mathf.Approximately(a.majorFadeEnd, b.majorFadeEnd)
-                    && a.infiniteViewFadeEnabled == b.infiniteViewFadeEnabled
-                    && Mathf.Approximately(a.infiniteFadeStart, b.infiniteFadeStart)
-                    && Mathf.Approximately(a.infiniteFadeEnd, b.infiniteFadeEnd);
-            }
-        }
-
-        private SettingsSnapshot snap;
-
-
-        // =========================================================
-        // Public API
-        // =========================================================
-
-        public GridSettings Settings => settings;
-
-        public GridCoordinates Coordinates
-        {
-            get
-            {
-                EnsureCoordinates();
-                return coordinates;
-            }
-        }
-
-        [System.Obsolete("Use Coordinates instead.")]
-        public GridCoordinateSystem CoordinateSystem
-        {
-            get
-            {
-                EnsureCoordinates();
-#pragma warning disable CS0618
-                if (coordinateSystemCompat == null)
-                    coordinateSystemCompat = new GridCoordinateSystem(settings);
-                coordinateSystemCompat.ApplySettings(settings);
-                return coordinateSystemCompat;
-#pragma warning restore CS0618
-            }
-        }
-
+        public Grid Grid => grid;
+        public GridBounds Bounds => bounds;
         public Camera TargetCamera => targetCamera;
 
         public bool GridVisible
         {
             get => gridVisible;
-            set
-            {
-                if (gridVisible == value) return;
-                gridVisible = value;
-                if (gridVisible)
-                {
-                    shaderDirty = true;
-                    meshDirty = true;
-                }
-            }
+            set => gridVisible = value;
         }
 
-        public bool ShowBoundary
+        public int CellZ
         {
-            get => showBoundary;
-            set
-            {
-                if (showBoundary == value) return;
-                showBoundary = value;
-                shaderDirty = true;
-            }
+            get => cellZ;
+            set => cellZ = value;
         }
 
-
-        // =========================================================
-        // Shader Properties
-        // =========================================================
-
-        private static readonly int GridOriginID =
-            Shader.PropertyToID("_GridOrigin");
-
-        private static readonly int CellSizeID =
-            Shader.PropertyToID("_CellSize");
-
-        private static readonly int MinorColorID =
-            Shader.PropertyToID("_MinorColor");
-
-        private static readonly int MajorColorID =
-            Shader.PropertyToID("_MajorColor");
-
-        private static readonly int BoundaryColorID =
-            Shader.PropertyToID("_BoundaryColor");
-
-        private static readonly int MinorWidthID =
-            Shader.PropertyToID("_MinorWidth");
-
-        private static readonly int MajorWidthID =
-            Shader.PropertyToID("_MajorWidth");
-
-        private static readonly int BoundaryWidthID =
-            Shader.PropertyToID("_BoundaryWidth");
-
-        private static readonly int MajorEveryID =
-            Shader.PropertyToID("_MajorEvery");
-
-        private static readonly int BoundsModeID =
-            Shader.PropertyToID("_BoundsMode");
-
-        private static readonly int BoundsMinID =
-            Shader.PropertyToID("_BoundsMin");
-
-        private static readonly int BoundsMaxID =
-            Shader.PropertyToID("_BoundsMax");
-
-        private static readonly int ShowBoundaryID =
-            Shader.PropertyToID("_ShowBoundary");
-
-        private static readonly int ShowMajorID =
-            Shader.PropertyToID("_ShowMajor");
-
-        private static readonly int MinCellPixelSizeID =
-            Shader.PropertyToID("_MinCellPixelSize");
-
-        private static readonly int ShowAxisXID =
-            Shader.PropertyToID("_ShowAxisX");
-
-        private static readonly int ShowAxisYID =
-            Shader.PropertyToID("_ShowAxisY");
-
-        private static readonly int AxisXWidthID =
-            Shader.PropertyToID("_AxisXWidth");
-
-        private static readonly int AxisYWidthID =
-            Shader.PropertyToID("_AxisYWidth");
-
-        private static readonly int AxisXColorID =
-            Shader.PropertyToID("_AxisXColor");
-
-        private static readonly int AxisYColorID =
-            Shader.PropertyToID("_AxisYColor");
-
-        private static readonly int MinorFadeStartID =
-            Shader.PropertyToID("_MinorFadeStart");
-
-        private static readonly int MinorFadeEndID =
-            Shader.PropertyToID("_MinorFadeEnd");
-
-        private static readonly int MajorFadeStartID =
-            Shader.PropertyToID("_MajorFadeStart");
-
-        private static readonly int MajorFadeEndID =
-            Shader.PropertyToID("_MajorFadeEnd");
-
-        private static readonly int ViewCenterID =
-            Shader.PropertyToID("_ViewCenter");
-
-        private static readonly int ViewHalfSizeID =
-            Shader.PropertyToID("_ViewHalfSize");
-
-        private static readonly int InfiniteFadeEnabledID =
-            Shader.PropertyToID("_InfiniteFadeEnabled");
-
-        private static readonly int InfiniteFadeStartID =
-            Shader.PropertyToID("_InfiniteFadeStart");
-
-        private static readonly int InfiniteFadeEndID =
-            Shader.PropertyToID("_InfiniteFadeEnd");
-
-
-        // =========================================================
-        // Unity Lifecycle
-        // =========================================================
-
-        private void OnEnable()
+        public float LineWidth
         {
-            Initialize();
+            get => lineWidth;
+            set => lineWidth = Mathf.Max(0f, value);
+        }
+
+        public float MinimumCellPixelSize
+        {
+            get => minimumCellPixelSize;
+            set => minimumCellPixelSize = Mathf.Max(0.1f, value);
+        }
+
+        public bool ShowAxisX
+        {
+            get => showAxisX;
+            set => showAxisX = value;
+        }
+
+        public bool ShowAxisY
+        {
+            get => showAxisY;
+            set => showAxisY = value;
+        }
+
+        public Color LineColor
+        {
+            get => lineColor;
+            set => lineColor = value;
+        }
+
+        public Color AxisXColor
+        {
+            get => axisXColor;
+            set => axisXColor = value;
+        }
+
+        public Color AxisYColor
+        {
+            get => axisYColor;
+            set => axisYColor = value;
+        }
+
+        public Color AxisZColor
+        {
+            get => axisZColor;
+            set => axisZColor = value;
+        }
+
+        public float AxisXWidth
+        {
+            get => axisXWidth;
+            set => axisXWidth = Mathf.Max(0f, value);
+        }
+
+        public float AxisYWidth
+        {
+            get => axisYWidth;
+            set => axisYWidth = Mathf.Max(0f, value);
+        }
+
+        public float FadeStartMultiplier
+        {
+            get => fadeStartMultiplier;
+            set => fadeStartMultiplier = Mathf.Max(0f, value);
+        }
+
+        public float FadeEndMultiplier
+        {
+            get => fadeEndMultiplier;
+            set => fadeEndMultiplier = Mathf.Max(fadeStartMultiplier + 0.001f, value);
+        }
+
+        // =========================================================
+        // Shader property ids
+        // =========================================================
+
+        private static readonly int GridOriginID = Shader.PropertyToID("_GridOrigin");
+        private static readonly int DualUID = Shader.PropertyToID("_DualU");
+        private static readonly int DualVID = Shader.PropertyToID("_DualV");
+        private static readonly int LocalAxisUID = Shader.PropertyToID("_LocalAxisU");
+        private static readonly int LocalAxisVID = Shader.PropertyToID("_LocalAxisV");
+        private static readonly int LocalE1ID = Shader.PropertyToID("_LocalE1");
+        private static readonly int LocalE2ID = Shader.PropertyToID("_LocalE2");
+        private static readonly int HexCenterID = Shader.PropertyToID("_HexCenter");
+        private static readonly int LayoutID = Shader.PropertyToID("_Layout");
+        private static readonly int CellSizeID = Shader.PropertyToID("_CellSize");
+        private static readonly int CellGapID = Shader.PropertyToID("_CellGap");
+        private static readonly int BoundsModeID = Shader.PropertyToID("_BoundsMode");
+        private static readonly int BoundsMinID = Shader.PropertyToID("_BoundsMin");
+        private static readonly int BoundsMaxID = Shader.PropertyToID("_BoundsMax");
+        private static readonly int LineColorID = Shader.PropertyToID("_LineColor");
+        private static readonly int LineWidthID = Shader.PropertyToID("_LineWidth");
+        private static readonly int AxisUColorID = Shader.PropertyToID("_AxisUColor");
+        private static readonly int AxisVColorID = Shader.PropertyToID("_AxisVColor");
+        private static readonly int AxisXWidthID = Shader.PropertyToID("_AxisXWidth");
+        private static readonly int AxisYWidthID = Shader.PropertyToID("_AxisYWidth");
+        private static readonly int ShowAxisXID = Shader.PropertyToID("_ShowAxisX");
+        private static readonly int ShowAxisYID = Shader.PropertyToID("_ShowAxisY");
+        private static readonly int MinCellPixelSizeID = Shader.PropertyToID("_MinCellPixelSize");
+        private static readonly int FadeStartMultiplierID = Shader.PropertyToID("_FadeStartMultiplier");
+        private static readonly int FadeEndMultiplierID = Shader.PropertyToID("_FadeEndMultiplier");
+
+        // =========================================================
+        // Authoring validation
+        // =========================================================
+
+        // Axis colors follow the world axis each grid axis points at (X red, Y green, Z blue).
+        private Color ColorForDirection(Vector3 direction)
+        {
+            Vector3 a = new Vector3(Mathf.Abs(direction.x), Mathf.Abs(direction.y), Mathf.Abs(direction.z));
+            if (a.x >= a.y && a.x >= a.z)
+                return axisXColor;
+            if (a.y >= a.z)
+                return axisYColor;
+            return axisZColor;
         }
 
         private void OnValidate()
         {
-            if (settings == null)
-                settings = new GridSettings();
-
-            settings.Validate();
-
-            SyncCoordinates();
-            shaderDirty = true;
-            meshDirty = true;
+            lineWidth = Mathf.Max(0f, lineWidth);
+            axisXWidth = Mathf.Max(0f, axisXWidth);
+            axisYWidth = Mathf.Max(0f, axisYWidth);
+            minimumCellPixelSize = Mathf.Max(0.1f, minimumCellPixelSize);
+            fadeStartMultiplier = Mathf.Max(0f, fadeStartMultiplier);
+            fadeEndMultiplier = Mathf.Max(fadeStartMultiplier + 0.001f, fadeEndMultiplier);
         }
+
+        // =========================================================
+        // Drawing
+        // =========================================================
 
         private void LateUpdate()
         {
-            if (!initialized)
-                Initialize();
-
             if (!gridVisible)
                 return;
 
-            if (targetCamera == null ||
-                gridMaterial == null ||
-                gridMesh == null)
+            GridSpace space = GridSpace.From(grid, cellZ);
+            if (!space.IsValid)
                 return;
 
-            settings.Validate();
+            if (!BuildQuad(space))
+                return;
+            gridMesh.vertices = quadVertices;
+            gridMesh.RecalculateBounds();
 
-            bool cameraChanged = HasCameraChanged();
-
-            if (shaderDirty || HasSettingsChanged() || cameraChanged)
-            {
-                UpdateShaderProperties();
-                CaptureSettingsSnapshot();
-                shaderDirty = false;
-            }
-
-            if (meshDirty || cameraChanged)
-            {
-                UpdateGridMesh();
-                CaptureCameraSnapshot();
-                meshDirty = false;
-            }
+            UpdateProperties(space);
 
             Graphics.DrawMesh(
                 gridMesh,
@@ -346,411 +222,130 @@ namespace MUD.Modules.Grids
                 Mathf.Clamp(renderLayer, 0, 31),
                 targetCamera,
                 0,
-                null,
+                properties,
                 ShadowCastingMode.Off,
                 false,
                 null,
-                LightProbeUsage.Off,
-                null
-            );
+                LightProbeUsage.Off);
         }
 
-        private void OnDisable()
+        // Builds a plane quad that covers the exact view frustum footprint on the grid plane.
+        // Returns false when the plane is not in front of the camera at all.
+        private bool BuildQuad(GridSpace space)
         {
-            ReleaseResources();
-        }
-
-        private void OnDestroy()
-        {
-            ReleaseResources();
-        }
-
-
-        // =========================================================
-        // Initialization
-        // =========================================================
-
-        private void Initialize()
-        {
-            targetCamera = GetComponent<Camera>();
-
-            if (settings == null)
-                settings = new GridSettings();
-
-            settings.Validate();
-
-            SyncCoordinates();
-
-            CreateMaterial();
-
-            CreateMesh();
-
-            shaderDirty = true;
-            meshDirty = true;
-            initialized = true;
-        }
-
-        private void CreateMaterial()
-        {
-            if (gridShader == null)
+            float near = targetCamera.nearClipPlane;
+            float far = targetCamera.farClipPlane;
+            Vector3[] nearCorners = new Vector3[4];
+            Vector3[] farCorners = new Vector3[4];
+            for (int i = 0; i < 4; i++)
             {
-                throw new InvalidOperationException($"GridRenderer on '{name}': Required shader 'MUD.Modules.Grids/Grid' not found.");
+                float x = (i == 1 || i == 2) ? 1f : 0f;
+                float y = (i >= 2) ? 1f : 0f;
+                nearCorners[i] = targetCamera.ViewportToWorldPoint(new Vector3(x, y, near));
+                farCorners[i] = targetCamera.ViewportToWorldPoint(new Vector3(x, y, far));
             }
 
-            if (gridMaterial != null)
-                return;
-
-            gridMaterial = new Material(gridShader)
+            Vector2 min = new Vector2(float.MaxValue, float.MaxValue);
+            Vector2 max = new Vector2(float.MinValue, float.MinValue);
+            bool any = false;
+            for (int i = 0; i < 4; i++)
             {
-                name = "Runtime Grid Material",
-                hideFlags = HideFlags.HideAndDontSave
-            };
-        }
-
-        private void CreateMesh()
-        {
-            if (gridMesh != null)
-                return;
-
-            gridMesh = new Mesh
-            {
-                name = "Runtime Grid Camera Quad",
-                hideFlags = HideFlags.HideAndDontSave
-            };
-
-            gridMesh.vertices = new Vector3[4];
-
-            gridMesh.triangles = new[]
-            {
-                0, 1, 2,
-                0, 2, 3
-            };
-
-            gridMesh.MarkDynamic();
-        }
-
-
-        // =========================================================
-        // Shader Configuration
-        // =========================================================
-
-        private void UpdateShaderProperties()
-        {
-            Vector2 cellSize = settings.CellSize;
-
-            gridMaterial.SetVector(
-                GridOriginID,
-                settings.origin
-            );
-
-            gridMaterial.SetVector(
-                CellSizeID,
-                cellSize
-            );
-
-            gridMaterial.SetColor(
-                MinorColorID,
-                settings.minorLineColor
-            );
-
-            gridMaterial.SetColor(
-                MajorColorID,
-                settings.majorLineColor
-            );
-
-            gridMaterial.SetColor(
-                BoundaryColorID,
-                settings.boundaryColor
-            );
-
-            gridMaterial.SetFloat(
-                MinorWidthID,
-                settings.minorLineWidth
-            );
-
-            gridMaterial.SetFloat(
-                MajorWidthID,
-                settings.majorLineWidth
-            );
-
-            gridMaterial.SetFloat(
-                BoundaryWidthID,
-                settings.boundaryLineWidth
-            );
-
-            gridMaterial.SetFloat(
-                MajorEveryID,
-                settings.majorLineEvery
-            );
-
-            gridMaterial.SetFloat(
-                BoundsModeID,
-                settings.boundsMode == GridBoundsMode.Infinite
-                    ? 0f
-                    : 1f
-            );
-
-            gridMaterial.SetVector(
-                BoundsMinID,
-                settings.WorldMin
-            );
-
-            gridMaterial.SetVector(
-                BoundsMaxID,
-                settings.WorldMax
-            );
-
-            gridMaterial.SetFloat(
-                ShowBoundaryID,
-                showBoundary ? 1f : 0f
-            );
-
-            gridMaterial.SetFloat(
-                ShowMajorID,
-                settings.showMajor ? 1f : 0f
-            );
-
-            gridMaterial.SetFloat(
-                MinCellPixelSizeID,
-                settings.minimumCellPixelSize
-            );
-
-            gridMaterial.SetFloat(
-                ShowAxisXID,
-                settings.showAxisX ? 1f : 0f
-            );
-
-            gridMaterial.SetFloat(
-                ShowAxisYID,
-                settings.showAxisY ? 1f : 0f
-            );
-
-            gridMaterial.SetFloat(
-                AxisXWidthID,
-                settings.axisXWidth
-            );
-
-            gridMaterial.SetFloat(
-                AxisYWidthID,
-                settings.axisYWidth
-            );
-
-            gridMaterial.SetColor(
-                AxisXColorID,
-                settings.axisXColor
-            );
-
-            gridMaterial.SetColor(
-                AxisYColorID,
-                settings.axisYColor
-            );
-
-            gridMaterial.SetFloat(MinorFadeStartID, settings.minorFadeStart);
-            gridMaterial.SetFloat(MinorFadeEndID, settings.minorFadeEnd);
-            gridMaterial.SetFloat(MajorFadeStartID, settings.majorFadeStart);
-            gridMaterial.SetFloat(MajorFadeEndID, settings.majorFadeEnd);
-
-            Vector3 camPos = targetCamera != null ? targetCamera.transform.position : Vector3.zero;
-            float orthoSize = targetCamera != null ? Mathf.Max(0.01f, targetCamera.orthographicSize) : 10f;
-            float aspect = targetCamera != null ? Mathf.Max(0.01f, targetCamera.aspect) : 1f;
-            Vector2 halfSize = new Vector2(orthoSize * aspect, orthoSize);
-            gridMaterial.SetVector(ViewCenterID, new Vector4(camPos.x, camPos.y, 0f, 0f));
-            gridMaterial.SetVector(ViewHalfSizeID, new Vector4(halfSize.x, halfSize.y, 0f, 0f));
-            gridMaterial.SetFloat(InfiniteFadeEnabledID, settings.infiniteViewFadeEnabled ? 1f : 0f);
-            gridMaterial.SetFloat(InfiniteFadeStartID, settings.infiniteFadeStart);
-            gridMaterial.SetFloat(InfiniteFadeEndID, settings.infiniteFadeEnd);
-        }
-
-
-        private SettingsSnapshot BuildSettingsSnapshot()
-        {
-            return new SettingsSnapshot
-            {
-                origin = settings.origin,
-                cellSizeX = settings.cellSizeX,
-                cellSizeY = settings.cellSizeY,
-                minorColor = settings.minorLineColor,
-                majorColor = settings.majorLineColor,
-                boundaryColor = settings.boundaryColor,
-                minorWidth = settings.minorLineWidth,
-                majorWidth = settings.majorLineWidth,
-                boundaryWidth = settings.boundaryLineWidth,
-                majorEvery = settings.majorLineEvery,
-                showMajor = settings.showMajor,
-                boundsMode = settings.boundsMode,
-                minCell = settings.minCell,
-                sizeInCells = settings.sizeInCells,
-                showBoundary = showBoundary,
-                minimumCellPixelSize = settings.minimumCellPixelSize,
-                showAxisX = settings.showAxisX,
-                showAxisY = settings.showAxisY,
-                axisXWidth = settings.axisXWidth,
-                axisYWidth = settings.axisYWidth,
-                axisXColor = settings.axisXColor,
-                axisYColor = settings.axisYColor,
-                minorFadeStart = settings.minorFadeStart,
-                minorFadeEnd = settings.minorFadeEnd,
-                majorFadeStart = settings.majorFadeStart,
-                majorFadeEnd = settings.majorFadeEnd,
-                infiniteViewFadeEnabled = settings.infiniteViewFadeEnabled,
-                infiniteFadeStart = settings.infiniteFadeStart,
-                infiniteFadeEnd = settings.infiniteFadeEnd,
-            };
-        }
-
-        private bool HasSettingsChanged()
-        {
-            return !SettingsSnapshot.Equals(snap, BuildSettingsSnapshot());
-        }
-
-        private void CaptureSettingsSnapshot()
-        {
-            snap = BuildSettingsSnapshot();
-        }
-
-        private bool HasCameraChanged()
-        {
-            Transform t = targetCamera.transform;
-            return lastCameraPos != t.position
-                || lastCameraRot != t.rotation
-                || !Mathf.Approximately(lastOrthoSize, targetCamera.orthographicSize)
-                || !Mathf.Approximately(lastAspect, targetCamera.aspect)
-                || !Mathf.Approximately(lastFov, targetCamera.fieldOfView)
-                || lastOrtho != targetCamera.orthographic
-                || !Mathf.Approximately(lastPlaneZ, planeZ);
-        }
-
-        private void CaptureCameraSnapshot()
-        {
-            Transform t = targetCamera.transform;
-            lastCameraPos = t.position;
-            lastCameraRot = t.rotation;
-            lastOrthoSize = targetCamera.orthographicSize;
-            lastAspect = targetCamera.aspect;
-            lastFov = targetCamera.fieldOfView;
-            lastOrtho = targetCamera.orthographic;
-            lastPlaneZ = planeZ;
-        }
-
-        // =========================================================
-        // Camera Quad
-        // =========================================================
-
-        private void UpdateGridMesh()
-        {
-            if (targetCamera == null)
-                return;
-
-            float distance =
-                Mathf.Abs(
-                    targetCamera.transform.position.z -
-                    planeZ
-                );
-
-            if (targetCamera.orthographic)
-            {
-                distance = 0f;
+                int next = (i + 1) % 4;
+                AddFrustumEdge(space, nearCorners[i], nearCorners[next], ref min, ref max, ref any);
+                AddFrustumEdge(space, farCorners[i], farCorners[next], ref min, ref max, ref any);
+                AddFrustumEdge(space, nearCorners[i], farCorners[i], ref min, ref max, ref any);
             }
 
-            Vector3 bottomLeft =
-                targetCamera.ViewportToWorldPoint(
-                    new Vector3(0f, 0f, distance)
-                );
+            if (!any)
+                return false;
 
-            Vector3 bottomRight =
-                targetCamera.ViewportToWorldPoint(
-                    new Vector3(1f, 0f, distance)
-                );
+            // Clamp huge extents (plane almost parallel to the view) to keep float precision sane.
+            Vector2 size = max - min;
+            if (size.x < 0.01f)
+            {
+                min.x -= 0.5f;
+                max.x += 0.5f;
+            }
+            if (size.y < 0.01f)
+            {
+                min.y -= 0.5f;
+                max.y += 0.5f;
+            }
+            const float maxExtent = 100000f;
+            min = Vector2.Max(min, new Vector2(-maxExtent, -maxExtent));
+            max = Vector2.Min(max, new Vector2(maxExtent, maxExtent));
 
-            Vector3 topRight =
-                targetCamera.ViewportToWorldPoint(
-                    new Vector3(1f, 1f, distance)
-                );
-
-            Vector3 topLeft =
-                targetCamera.ViewportToWorldPoint(
-                    new Vector3(0f, 1f, distance)
-                );
-
-            bottomLeft.z = planeZ;
-            bottomRight.z = planeZ;
-            topRight.z = planeZ;
-            topLeft.z = planeZ;
-
-            quadVertices[0] = bottomLeft;
-            quadVertices[1] = bottomRight;
-            quadVertices[2] = topRight;
-            quadVertices[3] = topLeft;
-
-            gridMesh.vertices = quadVertices;
-
-            gridMesh.RecalculateBounds();
+            quadVertices[0] = space.GridToWorld(new Vector2(min.x, min.y));
+            quadVertices[1] = space.GridToWorld(new Vector2(max.x, min.y));
+            quadVertices[2] = space.GridToWorld(new Vector2(max.x, max.y));
+            quadVertices[3] = space.GridToWorld(new Vector2(min.x, max.y));
+            return true;
         }
 
-
-        // =========================================================
-        // Public Control API
-        // =========================================================
-
-
-
-        public void SetSettings(GridSettings newSettings)
+        private static void AddFrustumEdge(GridSpace space, Vector3 from, Vector3 to, ref Vector2 min, ref Vector2 max, ref bool any)
         {
-            if (newSettings == null)
+            Vector3 direction = to - from;
+            float denominator = Vector3.Dot(direction, space.Normal);
+            if (Mathf.Abs(denominator) < 1e-8f)
                 return;
 
-            settings = newSettings;
-            settings.Validate();
-            SyncCoordinates();
+            float t = Vector3.Dot(space.Origin - from, space.Normal) / denominator;
+            if (t < 0f || t > 1f)
+                return;
+
+            Vector2 point = space.WorldToGrid(from + direction * t);
+            min = Vector2.Min(min, point);
+            max = Vector2.Max(max, point);
+            any = true;
         }
 
-        public void Refresh()
+        private void UpdateProperties(GridSpace space)
         {
-            if (settings != null)
-                settings.Validate();
+            Vector3 localOrigin = grid.CellToLocal(new Vector3Int(0, 0, cellZ));
+            Vector3 localU = grid.CellToLocal(new Vector3Int(1, 0, cellZ)) - localOrigin;
+            Vector3 localV = grid.CellToLocal(new Vector3Int(0, 1, cellZ)) - localOrigin;
 
-            SyncCoordinates();
-        }
+            // Unity clears MaterialPropertyBlock field initializers when it creates the component.
+            properties ??= new MaterialPropertyBlock();
+            properties.Clear();
+            properties.SetVector(GridOriginID, space.Origin);
+            properties.SetVector(DualUID, space.DualU);
+            properties.SetVector(DualVID, space.DualV);
 
-        private void EnsureCoordinates()
-        {
-            if (coordinates == null)
-                SyncCoordinates();
-        }
+            properties.SetVector(LocalAxisUID, localU);
+            properties.SetVector(LocalAxisVID, localV);
 
-        private void SyncCoordinates()
-        {
-            if (settings == null)
-                settings = new GridSettings();
+            Vector3 e1 = localU.normalized;
+            Vector3 e2 = (localV - e1 * Vector3.Dot(localV, e1)).normalized;
+            properties.SetVector(LocalE1ID, e1);
+            properties.SetVector(LocalE2ID, e2);
 
-            settings.Validate();
+            Vector2 hexCenter = space.WorldToGrid(grid.GetCellCenterWorld(new Vector3Int(0, 0, cellZ)));
+            properties.SetVector(HexCenterID, new Vector4(hexCenter.x, hexCenter.y, 0f, 0f));
 
-            if (coordinates == null)
-                coordinates = new GridCoordinates(settings);
-            else
-                coordinates.ApplySettings(settings);
-        }
+            properties.SetFloat(LayoutID, grid.cellLayout == GridLayout.CellLayout.Hexagon ? 1f : 0f);
+            properties.SetVector(CellSizeID, new Vector4(grid.cellSize.x, grid.cellSize.y, 0f, 0f));
+            properties.SetVector(CellGapID, new Vector4(grid.cellGap.x, grid.cellGap.y, 0f, 0f));
 
+            bool hasBounds = bounds != null && bounds.isActiveAndEnabled;
+            Vector2Int boundsMin = hasBounds ? bounds.MinCell : Vector2Int.zero;
+            Vector2Int boundsMax = hasBounds ? bounds.MaxCellExclusive : Vector2Int.zero;
+            properties.SetFloat(BoundsModeID, hasBounds ? 1f : 0f);
+            properties.SetVector(BoundsMinID, new Vector4(boundsMin.x, boundsMin.y, 0f, 0f));
+            properties.SetVector(BoundsMaxID, new Vector4(boundsMax.x, boundsMax.y, 0f, 0f));
 
-        // =========================================================
-        // Resource Cleanup
-        // =========================================================
+            properties.SetColor(LineColorID, lineColor);
+            properties.SetFloat(LineWidthID, lineWidth);
+            properties.SetColor(AxisUColorID, ColorForDirection(grid.transform.TransformDirection(e1)));
+            properties.SetColor(AxisVColorID, ColorForDirection(grid.transform.TransformDirection(e2)));
+            properties.SetFloat(AxisXWidthID, axisXWidth);
+            properties.SetFloat(AxisYWidthID, axisYWidth);
+            properties.SetFloat(ShowAxisXID, showAxisX ? 1f : 0f);
+            properties.SetFloat(ShowAxisYID, showAxisY ? 1f : 0f);
 
-        private void ReleaseResources()
-        {
-            initialized = false;
-
-            if (gridMaterial != null)
-            {
-                gridMaterial.SmartDestroy();
-                gridMaterial = null;
-            }
-
-            if (gridMesh != null)
-            {
-                gridMesh.SmartDestroy();
-                gridMesh = null;
-            }
+            properties.SetFloat(MinCellPixelSizeID, minimumCellPixelSize);
+            properties.SetFloat(FadeStartMultiplierID, fadeStartMultiplier);
+            properties.SetFloat(FadeEndMultiplierID, fadeEndMultiplier);
         }
     }
 }

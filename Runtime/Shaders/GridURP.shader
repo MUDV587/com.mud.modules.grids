@@ -1,46 +1,33 @@
-
 Shader "MUD.Modules.Grids/Grid"
 {
     Properties
     {
-        _MinorColor ("Minor Grid Color", Color) = (0.35, 0.35, 0.35, 0.35)
-        _MajorColor ("Major Grid Color", Color) = (0.55, 0.55, 0.55, 0.7)
-        _BoundaryColor ("Boundary Color", Color) = (0.9, 0.9, 0.9, 1)
-
-        _MinorWidth ("Minor Line Width (Pixels)", Float) = 1.0
-        _MajorWidth ("Major Line Width (Pixels)", Float) = 1.5
-        _BoundaryWidth ("Boundary Width (Pixels)", Float) = 2.0
-
         _GridOrigin ("Grid Origin", Vector) = (0, 0, 0, 0)
+        _DualU ("Dual U", Vector) = (1, 0, 0, 0)
+        _DualV ("Dual V", Vector) = (0, 1, 0, 0)
+        _LocalAxisU ("Local Axis U", Vector) = (1, 0, 0, 0)
+        _LocalAxisV ("Local Axis V", Vector) = (0, 1, 0, 0)
+        _LocalE1 ("Local E1", Vector) = (1, 0, 0, 0)
+        _LocalE2 ("Local E2", Vector) = (0, 1, 0, 0)
+        _HexCenter ("Hex Center", Vector) = (0.25, 0.5, 0, 0)
+        _Layout ("Layout (0=parallelogram, 1=hex)", Float) = 0
         _CellSize ("Cell Size", Vector) = (1, 1, 0, 0)
-
-        _MajorEvery ("Major Line Interval", Float) = 5
-
+        _CellGap ("Cell Gap", Vector) = (0, 0, 0, 0)
         _BoundsMode ("Bounds Mode", Float) = 0
         _BoundsMin ("Bounds Min", Vector) = (0, 0, 0, 0)
-        _BoundsMax ("Bounds Max", Vector) = (10, 10, 0, 0)
-
-        _ShowBoundary ("Show Boundary", Float) = 1
-        _ShowMajor ("Show Major", Float) = 1
-        _MinCellPixelSize ("Min Cell Pixel Size", Float) = 4
-
+        _BoundsMax ("Bounds Max", Vector) = (0, 0, 0, 0)
+        _LineColor ("Line Color", Color) = (0.45, 0.47, 0.5, 0.45)
+        _LineWidth ("Line Width (px)", Float) = 1
+        _AxisUColor ("Axis X Color", Color) = (0.84, 0.28, 0.28, 0.95)
+        _AxisVColor ("Axis Y Color", Color) = (0.36, 0.74, 0.38, 0.95)
+        _AxisXWidth ("Axis X Width (px)", Float) = 2
+        _AxisYWidth ("Axis Y Width (px)", Float) = 2
         _ShowAxisX ("Show Axis X", Float) = 1
         _ShowAxisY ("Show Axis Y", Float) = 1
-        _AxisXWidth ("Axis X Width (Pixels)", Float) = 2.0
-        _AxisYWidth ("Axis Y Width (Pixels)", Float) = 2.0
-        _AxisXColor ("Axis X Color", Color) = (0.82, 0.26, 0.26, 0.95)
-        _AxisYColor ("Axis Y Color", Color) = (0.34, 0.72, 0.36, 0.95)
-
-        _MinorFadeStart ("Minor Fade Start", Float) = 1
-        _MinorFadeEnd ("Minor Fade End", Float) = 2
-        _MajorFadeStart ("Major Fade Start (0=auto)", Float) = 0
-        _MajorFadeEnd ("Major Fade End", Float) = 1
-
-        _ViewCenter ("View Center", Vector) = (0, 0, 0, 0)
-        _ViewHalfSize ("View Half Size", Vector) = (10, 10, 0, 0)
-        _InfiniteFadeEnabled ("Infinite Fade Enabled", Float) = 1
-        _InfiniteFadeStart ("Infinite Fade Start", Float) = 0.85
-        _InfiniteFadeEnd ("Infinite Fade End", Float) = 1.05
+        _MinCellPixelSize ("Min Cell Pixel Size", Float) = 4
+        _FadeStartMultiplier ("Fade Start Multiplier", Float) = 1
+        _FadeEndMultiplier ("Fade End Multiplier", Float) = 2
+        _ZTest ("ZTest", Float) = 8
     }
 
     SubShader
@@ -58,7 +45,7 @@ Shader "MUD.Modules.Grids/Grid"
 
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
-            ZTest Always
+            ZTest [_ZTest]
             Cull Off
 
             HLSLPROGRAM
@@ -69,46 +56,32 @@ Shader "MUD.Modules.Grids/Grid"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-
-                float4 _MinorColor;
-                float4 _MajorColor;
-                float4 _BoundaryColor;
-
-                float _MinorWidth;
-                float _MajorWidth;
-                float _BoundaryWidth;
-
                 float4 _GridOrigin;
+                float4 _DualU;
+                float4 _DualV;
+                float4 _LocalAxisU;
+                float4 _LocalAxisV;
+                float4 _LocalE1;
+                float4 _LocalE2;
+                float4 _HexCenter;
+                float _Layout;
                 float4 _CellSize;
-
-                float _MajorEvery;
+                float4 _CellGap;
                 float _BoundsMode;
-
                 float4 _BoundsMin;
                 float4 _BoundsMax;
-
-                float _ShowBoundary;
-                float _ShowMajor;
-                float _MinCellPixelSize;
-
-                float _ShowAxisX;
-                float _ShowAxisY;
+                float4 _LineColor;
+                float _LineWidth;
+                float4 _AxisUColor;
+                float4 _AxisVColor;
                 float _AxisXWidth;
                 float _AxisYWidth;
-                float4 _AxisXColor;
-                float4 _AxisYColor;
-
-                float _MinorFadeStart;
-                float _MinorFadeEnd;
-                float _MajorFadeStart;
-                float _MajorFadeEnd;
-
-                float4 _ViewCenter;
-                float4 _ViewHalfSize;
-                float _InfiniteFadeEnabled;
-                float _InfiniteFadeStart;
-                float _InfiniteFadeEnd;
-
+                float _ShowAxisX;
+                float _ShowAxisY;
+                float _MinCellPixelSize;
+                float _FadeStartMultiplier;
+                float _FadeEndMultiplier;
+                float _ZTest;
             CBUFFER_END
 
             struct Attributes
@@ -119,187 +92,148 @@ Shader "MUD.Modules.Grids/Grid"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float2 worldPos : TEXCOORD0;
+                float3 worldPos : TEXCOORD0;
             };
 
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-
-                float3 worldPosition = input.positionOS.xyz;
-
-                output.positionCS =
-                    TransformObjectToHClip(worldPosition);
-
-                output.worldPos = worldPosition.xy;
-
+                // The mesh is generated in world space and drawn with an identity matrix.
+                float3 world = input.positionOS.xyz;
+                output.positionCS = TransformObjectToHClip(world);
+                output.worldPos = world;
                 return output;
             }
 
-            // Ben Golus "Pristine Grid" inspired line AA, adapted for pixel-width lines.
-            float2 PristineGrid2D(float2 uv, float2 lineWidthUv)
+            // Single line at coordinate == 0. Never inverts, so a sub-pixel cell size
+            // cannot turn the axis into a full-screen fill.
+            float SimpleLine1D(float coord, float widthPixels)
             {
-                lineWidthUv = saturate(lineWidthUv);
-                float4 uvDDXY = float4(ddx(uv), ddy(uv));
-                float2 uvDeriv = float2(length(uvDDXY.xz), length(uvDDXY.yw));
-                uvDeriv = max(uvDeriv, float2(0.000001, 0.000001));
-
-                bool2 invertLine = lineWidthUv > 0.5;
-                float2 targetWidth = invertLine ? 1.0 - lineWidthUv : lineWidthUv;
-                float2 drawWidth = clamp(targetWidth, uvDeriv, 0.5);
-                float2 lineAA = uvDeriv * 1.5;
-                float2 gridUV = abs(frac(uv) * 2.0 - 1.0);
-                gridUV = invertLine ? gridUV : 1.0 - gridUV;
-                float2 grid2 = 1.0 - smoothstep(drawWidth - lineAA, drawWidth + lineAA, gridUV);
-                grid2 *= saturate(targetWidth / max(drawWidth, float2(0.000001, 0.000001)));
-                grid2 = lerp(grid2, targetWidth, saturate(uvDeriv * 2.0 - 1.0));
-                grid2 = invertLine ? 1.0 - grid2 : grid2;
-                return grid2;
-            }
-
-            float PristineGridUnion(float2 uv, float2 lineWidthUv)
-            {
-                float2 g = PristineGrid2D(uv, lineWidthUv);
-                return max(g.x, g.y);
-            }
-
-            // Single line at coordinate == 0 in the given UV space (non-repeating).
-            float PristineLine1D(float coord, float lineWidthUv)
-            {
-                lineWidthUv = saturate(lineWidthUv);
-                float uvDeriv = length(float2(ddx(coord), ddy(coord)));
-                uvDeriv = max(uvDeriv, 0.000001);
-
-                bool invertLine = lineWidthUv > 0.5;
-                float targetWidth = invertLine ? 1.0 - lineWidthUv : lineWidthUv;
-                float drawWidth = clamp(targetWidth, uvDeriv, 0.5);
-                float lineAA = uvDeriv * 1.5;
-                float gridUV = abs(coord * 2.0);
-                gridUV = invertLine ? 1.0 - gridUV : gridUV;
-                float g = 1.0 - smoothstep(drawWidth - lineAA, drawWidth + lineAA, gridUV);
-                g *= saturate(targetWidth / max(drawWidth, 0.000001));
-                g = lerp(g, targetWidth, saturate(uvDeriv * 2.0 - 1.0));
-                g = invertLine ? 1.0 - g : g;
-                return g;
+                float deriv = max(length(float2(ddx(coord), ddy(coord))), 0.000001);
+                float halfWidth = max(widthPixels * deriv * 0.5, deriv * 0.5);
+                float aa = deriv * 0.5;
+                return 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, abs(coord));
             }
 
             float4 Frag(Varyings input) : SV_Target
             {
-                float2 worldPos = input.worldPos;
-                float2 cellSize = max(_CellSize.xy, float2(0.0001, 0.0001));
-                float2 gridCoord = (worldPos - _GridOrigin.xy) / cellSize;
-                float interval = max(_MajorEvery, 1.0);
+                float3 worldPos = input.worldPos;
+                float3 delta = worldPos - _GridOrigin.xyz;
+                float2 gridCoord = float2(dot(delta, _DualU.xyz), dot(delta, _DualV.xyz));
+                float2 dGrid = max(fwidth(gridCoord), float2(0.000001, 0.000001));
 
-                float2 pixelWorld = max(fwidth(worldPos), float2(0.000001, 0.000001));
-                float2 cellPixels = max(cellSize / pixelWorld, float2(0.000001, 0.000001));
-                float minCellPixels = min(cellPixels.x, cellPixels.y);
+                // Grid-local frame of the plane: axes follow the Grid transform, not the cell lattice.
+                float3 gridLocal = gridCoord.x * _LocalAxisU.xyz + gridCoord.y * _LocalAxisV.xyz;
+                float3 e1 = _LocalE1.xyz;
+                float3 e2 = _LocalE2.xyz;
+                float localX = dot(gridLocal, e1);
+                float localY = dot(gridLocal, e2);
 
-                float lodMin = max(_MinCellPixelSize, 0.1);
-                float minorStart = lodMin * max(_MinorFadeStart, 0.0);
-                float minorEnd = lodMin * max(_MinorFadeEnd, minorStart + 0.001);
-                float majorStartMul = _MajorFadeStart > 0.0 ? _MajorFadeStart : (1.0 / interval);
-                float majorStart = lodMin * majorStartMul;
-                float majorEnd = lodMin * max(_MajorFadeEnd, majorStartMul + 0.001);
-                float minorFade = smoothstep(minorStart, minorEnd, minCellPixels);
-                float majorFade = smoothstep(majorStart, majorEnd, minCellPixels);
+                float2 cellPixels = 1.0 / dGrid;
+                float pitchPixels = min(cellPixels.x, cellPixels.y);
+                float fadeStart = _MinCellPixelSize * _FadeStartMultiplier;
+                float fadeEnd = _MinCellPixelSize * max(_FadeEndMultiplier, _FadeStartMultiplier + 0.001);
+                float fade = smoothstep(fadeStart, fadeEnd, pitchPixels);
 
-                bool finiteGrid = _BoundsMode > 0.5;
+                int2 cell;
+                float lines;
 
-                if (finiteGrid)
+                if (_Layout > 0.5)
                 {
-                    float maxLineWidthPx = max(max(_MinorWidth, _MajorWidth), max(max(_BoundaryWidth, _AxisXWidth), _AxisYWidth));
-                    float2 margin = pixelWorld * (maxLineWidthPx * 0.5 + 0.75);
-                    bool outside =
-                        worldPos.x < _BoundsMin.x - margin.x ||
-                        worldPos.y < _BoundsMin.y - margin.y ||
-                        worldPos.x > _BoundsMax.x + margin.x ||
-                        worldPos.y > _BoundsMax.y + margin.y;
-                    if (outside)
-                        discard;
+                    // Hexagon: distance to the nearest lattice edge. Taking the minimum |sd|
+                    // over neighboring cells is continuous everywhere (a single cell's sd is
+                    // not, since each cell measures its own nearest edge).
+                    int2 baseCell = (int2)floor(gridCoord - _HexCenter.xy + 0.5);
+                    float2 halfExtents = float2(
+                        max(0.0001, (_CellSize.x - _CellGap.x) * 0.5),
+                        max(0.0001, (_CellSize.y - _CellGap.y) * 0.5));
+                    float invNorm = rsqrt(halfExtents.y * halfExtents.y + 4.0 * halfExtents.x * halfExtents.x);
+                    float twoAB = 2.0 * halfExtents.x * halfExtents.y;
+                    float bestAbsSd = 1e30;
+                    float bestScore = 1e30;
+                    int2 bestCell = baseCell;
+                    [unroll] for (int dj = -1; dj <= 1; dj++)
+                    {
+                        [unroll] for (int di = -1; di <= 1; di++)
+                        {
+                            int2 candidate = baseCell + int2(di, dj);
+                            float2 d = gridCoord - ((float2)candidate + _HexCenter.xy);
+                            float3 localDelta = d.x * _LocalAxisU.xyz + d.y * _LocalAxisV.xyz;
+                            float x1 = dot(localDelta, e1);
+                            float x2 = dot(localDelta, e2);
+                            float2 p = abs(float2(x1, x2));
+                            float edgeDist = p.x - halfExtents.x;
+                            float slantDist = (p.x * halfExtents.y + p.y * 2.0 * halfExtents.x - twoAB) * invNorm;
+                            float sd = max(edgeDist, slantDist);
+                            bestAbsSd = min(bestAbsSd, abs(sd));
+                            float score = sd <= 0.0 ? -1000.0 + sd : abs(sd);
+                            if (score < bestScore)
+                            {
+                                bestScore = score;
+                                bestCell = candidate;
+                            }
+                        }
+                    }
+                    // Axial cell -> Unity offset cell for bounds checks.
+                    cell = int2(bestCell.x + (int)floor(bestCell.y * 0.5), bestCell.y);
+
+                    // Pixel footprint from the smooth grid coordinates. sd has a kink at cell
+                    // borders (V shape), so fwidth(sd) collapses there and would erase the line.
+                    float pixelLocal = max(
+                        length(dGrid.x * _LocalAxisU.xyz),
+                        length(dGrid.y * _LocalAxisV.xyz));
+                    float aa = max(pixelLocal, 0.000001);
+                    float halfWidth = _LineWidth * aa * 0.5;
+                    lines = 1.0 - smoothstep(halfWidth - aa * 0.5, halfWidth + aa * 0.5, bestAbsSd);
+                }
+                else
+                {
+                    float2 cellF = floor(gridCoord);
+                    cell = (int2)cellF;
+                    float2 frac = gridCoord - cellF;
+
+                    float2 gap = saturate(_CellGap.xy / max(_CellSize.xy + _CellGap.xy, float2(0.0001, 0.0001)));
+                    float2 half = gap * 0.5;
+                    float2 distToEdge = min(frac - half, 1.0 - half - frac);
+                    float2 absDist = abs(distToEdge);
+
+                    float2 halfWidth = _LineWidth * dGrid * 0.5;
+                    float2 aa = dGrid * 0.5;
+                    float2 line2 = 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, absDist);
+                    lines = max(line2.x, line2.y);
                 }
 
-                // Minor grid (Pristine Grid AA).
-                float2 minorWidthUv = max(_MinorWidth / cellPixels, 0.0);
-                float2 minorG = PristineGrid2D(gridCoord, minorWidthUv) * minorFade;
-
-                // Major grid (Pristine Grid AA).
-                float2 majorWidthUv = max(_MajorWidth / (cellPixels * interval), 0.0);
-                float2 majorG = PristineGrid2D(gridCoord / interval, majorWidthUv) * majorFade;
-                if (_ShowMajor < 0.5)
-                    majorG = 0.0;
-
-                float2 minCellF = 0.0;
-                float2 maxCellF = 0.0;
-                if (finiteGrid)
+                if (_BoundsMode > 0.5)
                 {
-                    minCellF = (_BoundsMin.xy - _GridOrigin.xy) / cellSize;
-                    maxCellF = (_BoundsMax.xy - _GridOrigin.xy) / cellSize;
+                    if (_Layout > 0.5)
+                    {
+                        if (cell.x < _BoundsMin.x || cell.y < _BoundsMin.y
+                            || cell.x >= _BoundsMax.x || cell.y >= _BoundsMax.y)
+                            discard;
+                    }
+                    else
+                    {
+                        // Keep half a line width outside the bounds so the edge line is not clipped.
+                        float2 margin = dGrid * (_LineWidth * 0.5);
+                        if (gridCoord.x < _BoundsMin.x - margin.x || gridCoord.x > _BoundsMax.x + margin.x
+                            || gridCoord.y < _BoundsMin.y - margin.y || gridCoord.y > _BoundsMax.y + margin.y)
+                            discard;
+                    }
                 }
 
-                // Finite edge lines: always visible (major strength) even when not on major interval.
-                if (finiteGrid)
-                {
-                    float2 edgeWidthUv = max(_MajorWidth / cellPixels, 0.0);
-                    float edgeX = max(PristineLine1D(gridCoord.x - minCellF.x, edgeWidthUv.x),
-                                      PristineLine1D(gridCoord.x - maxCellF.x, edgeWidthUv.x));
-                    float edgeY = max(PristineLine1D(gridCoord.y - minCellF.y, edgeWidthUv.y),
-                                      PristineLine1D(gridCoord.y - maxCellF.y, edgeWidthUv.y));
-                    majorG.x = max(majorG.x, edgeX * majorFade);
-                    majorG.y = max(majorG.y, edgeY * majorFade);
-                }
+                float axisX = _ShowAxisX > 0.5 ? SimpleLine1D(localY, _AxisXWidth) : 0.0;
+                float axisY = _ShowAxisY > 0.5 ? SimpleLine1D(localX, _AxisYWidth) : 0.0;
 
-                float minorCoverage = max(minorG.x, minorG.y);
-                float majorCoverage = max(majorG.x, majorG.y);
+                float4 result = _LineColor;
+                result.a *= lines * fade;
 
-                float4 color = _MinorColor;
-                color.a *= minorCoverage;
-                float4 majorColor = _MajorColor;
-                majorColor.a *= majorCoverage;
+                float4 axisXColor = _AxisUColor;
+                axisXColor.a *= axisX;
+                result = lerp(result, axisXColor, axisXColor.a);
 
-                float4 result = lerp(color, majorColor, majorColor.a);
-
-                // Optional extra boundary line (slightly thicker/stronger overlay).
-                if (finiteGrid && _ShowBoundary > 0.5)
-                {
-                    float2 bWidthUv = max(_BoundaryWidth / cellPixels, 0.0);
-                    float bX = max(PristineLine1D(gridCoord.x - minCellF.x, bWidthUv.x),
-                                   PristineLine1D(gridCoord.x - maxCellF.x, bWidthUv.x));
-                    float bY = max(PristineLine1D(gridCoord.y - minCellF.y, bWidthUv.y),
-                                   PristineLine1D(gridCoord.y - maxCellF.y, bWidthUv.y));
-                    float boundaryCoverage = max(bX, bY);
-                    float4 boundaryColor = _BoundaryColor;
-                    boundaryColor.a *= boundaryCoverage;
-                    result = lerp(result, boundaryColor, boundaryColor.a);
-                }
-
-                // Axes at grid origin: X axis is horizontal (y=0), Y axis is vertical (x=0).
-                if (_ShowAxisX > 0.5)
-                {
-                    float axisXWidthUv = max(_AxisXWidth / max(cellPixels.y, 0.000001), 0.0);
-                    float axisXCoverage = PristineLine1D(gridCoord.y, axisXWidthUv);
-                    float4 axisX = _AxisXColor;
-                    axisX.a *= axisXCoverage;
-                    result = lerp(result, axisX, axisX.a);
-                }
-                if (_ShowAxisY > 0.5)
-                {
-                    float axisYWidthUv = max(_AxisYWidth / max(cellPixels.x, 0.000001), 0.0);
-                    float axisYCoverage = PristineLine1D(gridCoord.x, axisYWidthUv);
-                    float4 axisY = _AxisYColor;
-                    axisY.a *= axisYCoverage;
-                    result = lerp(result, axisY, axisY.a);
-                }
-
-                if (!finiteGrid && _InfiniteFadeEnabled > 0.5)
-                {
-                    float2 halfSize = max(_ViewHalfSize.xy, float2(0.0001, 0.0001));
-                    float2 d = abs(worldPos - _ViewCenter.xy) / halfSize;
-                    float dist = max(d.x, d.y);
-                    float fadeStart = max(_InfiniteFadeStart, 0.0);
-                    float fadeEnd = max(_InfiniteFadeEnd, fadeStart + 0.001);
-                    float viewFade = 1.0 - smoothstep(fadeStart, fadeEnd, dist);
-                    result.a *= viewFade;
-                }
+                float4 axisYColor = _AxisVColor;
+                axisYColor.a *= axisY;
+                result = lerp(result, axisYColor, axisYColor.a);
 
                 return result;
             }
@@ -308,3 +242,4 @@ Shader "MUD.Modules.Grids/Grid"
         }
     }
 }
+

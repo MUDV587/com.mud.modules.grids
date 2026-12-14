@@ -1,27 +1,30 @@
 # Grid Demo
 
-Single-scene demo for `MUD.Modules.Grids`, covering all major features with a left feature list, center GameView, and right parameter panel.
+Single-scene, grid-only demo for `MUD.Modules.Grids`: a Unity `Grid` drawn by `GridRenderer`, with an optional finite range, a bounds outline and a page-based UI.
 
 ## Import & Play
 
 1. Import the **Grid Demos** sample from Unity Package Manager.
-2. Open `Samples/GridDemo/Scenes/GridDemo.unity`.
-3. Press Play.
+2. Open the imported `Scenes/GridDemo.unity`.
+3. Press Play and use the left navigation with the right parameter panel.
+
+Uses the legacy Input API (`Input`), so keep the old Input Manager enabled in Player Settings.
 
 ## Pages
 
-- **Quick Start** - Minimal `GridRenderer` + `GridHighlightRenderer` setup.
-- **Grid Rendering** - Minor/major/boundary lines, bounds mode, cell size, major interval, origin, boundary/grid visibility.
-- **Bounds & Coordinates** - Hover cell, world/cell/screen conversion, bounds checks.
-- **Bounds Edit** - Drag 4 edges / 4 corners to resize finite bounds, with UGUI handles and cursor feedback.
-- **Highlights** - Hover/selection/static layers, click selection, Shift+drag range selection, layer visibility.
-- **LOD Fade** - `minimumCellPixelSize` presets and zoom fade behavior.
-- **Style Showcase** - Fill/outline toggles, outline width, opacity, color presets.
-- **Dash Outline** - Dash/gap/offset, animation, speed, CW/CCW.
-- **Outline Modes** - `MaskLocal / Sdf / GeometryArcLength` comparison for edge quality and dashed outlines.
+- **Overview** - what the module draws.
+- **Grid** - cell size, layout and swizzle (gap is Inspector-only: Unity ignores it from script).
+- **Bounds** - `GridBounds` on/off, outline toggle, width and color.
+- **Lines** - grid/axis toggles, widths, colors and the zoom fade.
+- **Coordinates** - mouse cell and world coordinates.
 
-## Controls
+## Camera
 
-- **Camera**: MMB drag pan, Mouse Wheel zoom, `R` reset.
-- **Highlights page**: Left Click toggle cell, Shift + Left Drag range select.
-- Use the right panel to adjust parameters for the current page.
+- **Middle mouse drag** - pan, **wheel** - zoom, **R** - reset view.
+
+## Scene Contents
+
+- **Main Camera** with `SimpleGridCameraController`
+- **Grid** with `GridRenderer`, `GridBounds` and `GridBoundsRenderer`
+- **GridDemo** controller and a `GridDemoUI` canvas (prefab instance)
+- Grid and bounds materials with scratch meshes assigned to the renderers

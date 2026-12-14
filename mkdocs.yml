@@ -1,5 +1,5 @@
 site_name: MUD Grids
-site_description: Runtime grid rendering, coordinate conversion, and highlight module for orthogonal XY grids in Unity URP.
+site_description: Runtime grid rendering for Unity's Grid component in Unity URP.
 repo_url: https://github.com/MUDV587/com.mud.modules.grids
 repo_name: MUDV587/com.mud.modules.grids
 
